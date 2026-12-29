@@ -12,12 +12,24 @@ struct GraphRoute:Equatable,Sendable {
 }
 struct GraphRow:Identifiable,Sendable {
     let commit:GraphCommit;let node:Int;let color:Int;let routes:[GraphRoute];let before:[GraphLane];let after:[GraphLane]
+    let columns:Int
     var id:String{commit.id}
-    var columns:Int{max(node+1,max(before.count,after.count))}
+    init(commit:GraphCommit,node:Int,color:Int,routes:[GraphRoute],before:[GraphLane],after:[GraphLane],retainLaneStates:Bool){
+        self.commit=commit;self.node=node;self.color=color;self.routes=routes
+        self.columns=max(node+1,max(before.count,after.count))
+        // Lane identities are useful for topology unit tests but the UI only
+        // draws routes, node and width. Avoid retaining one lane array per row
+        // in a paged production graph (especially hundreds of active branches).
+        self.before=retainLaneStates ? before:[];self.after=retainLaneStates ? after:[]
+    }
 }
 struct GraphResult:Sendable {
     let rows:[GraphRow];let hasMore:Bool
-    var columns:Int{max(1,rows.map(\.columns).max() ?? 1)}
+    let columns:Int
+    init(rows:[GraphRow],hasMore:Bool){
+        self.rows=rows;self.hasMore=hasMore
+        self.columns=rows.reduce(1){max($0,$1.columns)}
+    }
 }
 enum GitGraph {
     static func parse(_ raw:String)->[GraphCommit]{
@@ -30,8 +42,9 @@ enum GitGraph {
             return GraphCommit(hash:hash,parents:p[1].split(separator:" ").map(String.init),short:p[2],subject:p[3],author:p[4],timestamp:date,refs:p[6].split(separator:",").map{$0.trimmingCharacters(in:.whitespaces)}.filter{!$0.isEmpty})
         }
     }
-    static func layout(_ commits:[GraphCommit])->[GraphRow]{
+    static func layout(_ commits:[GraphCommit],retainLaneStates:Bool=true)->[GraphRow]{
         var active:[GraphLane]=[],rows:[GraphRow]=[],colors=0
+        rows.reserveCapacity(commits.count)
         for commit in commits {
             let before=active
             let incoming=before.firstIndex{$0.target==commit.hash}
@@ -48,20 +61,29 @@ enum GitGraph {
                 after.insert(GraphLane(target:parent,color:c),at:insertion)
                 insertion+=1
             }
+            // Wide histories used to linearly scan the full lane array for
+            // every route, quadratic in active branches. Index it once per
+            // row when wide; small histories retain the cheap array search.
+            let indexed:[String:Int]?=after.count>=12 ? Dictionary(uniqueKeysWithValues:after.enumerated().map{($0.element.target,$0.offset)}):nil
+            func destination(_ target:String)->Int?{
+                if let indexed{return indexed[target]}
+                return after.firstIndex{$0.target==target}
+            }
             var routes:[GraphRoute]=[]
+            routes.reserveCapacity(before.count+commit.parents.count)
             for (i,lane) in before.enumerated(){
                 if lane.target==commit.hash{routes.append(GraphRoute(from:i,to:node,start:0,end:0.5,color:nodeColor))}
-                else if let dest=after.firstIndex(where:{$0.target==lane.target}){routes.append(GraphRoute(from:i,to:dest,start:0,end:1,color:lane.color))}
+                else if let dest=destination(lane.target){routes.append(GraphRoute(from:i,to:dest,start:0,end:1,color:lane.color))}
             }
             for parent in commit.parents {
-                if let dest=after.firstIndex(where:{$0.target==parent}){routes.append(GraphRoute(from:node,to:dest,start:0.5,end:1,color:after[dest].color))}
+                if let dest=destination(parent){routes.append(GraphRoute(from:node,to:dest,start:0.5,end:1,color:after[dest].color))}
             }
-            rows.append(GraphRow(commit:commit,node:node,color:nodeColor,routes:routes,before:before,after:after))
+            rows.append(GraphRow(commit:commit,node:node,color:nodeColor,routes:routes,before:before,after:after,retainLaneStates:retainLaneStates))
             active=after
         }
         return rows
     }
-    static func load(_ repo:String,all:Bool,limit:Int)throws->GraphResult{
+    static func load(_ repo:String,all:Bool,limit:Int,retainLaneStates:Bool=false)throws->GraphResult{
         let count=min(5000,max(1,limit))
         var args=["log","--topo-order","--decorate=short","--no-color","--format=%H%x1f%P%x1f%h%x1f%s%x1f%an%x1f%at%x1f%D","-z","-n",String(count+1)]
         args += all ? ["--all","HEAD"] : ["HEAD"]
@@ -73,7 +95,7 @@ enum GitGraph {
         }
         let commits=parse(result.text)
         if commits.isEmpty && !result.text.isEmpty{throw GitFailure(message:"Le graphe n'a pas pu être interprété.")}
-        return GraphResult(rows:layout(Array(commits.prefix(count))),hasMore:commits.count>count)
+        return GraphResult(rows:layout(Array(commits.prefix(count)),retainLaneStates:retainLaneStates),hasMore:commits.count>count)
     }
 }
 

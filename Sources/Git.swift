@@ -76,54 +76,118 @@ struct GitFile: Identifiable, Hashable, Sendable {
 struct GitBranch: Identifiable, Hashable, Sendable { let name:String; let remote:Bool; var id:String {name} }
 struct GitStash: Identifiable, Hashable, Sendable { let ref:String; let message:String; let oid:String; var id:String{ref} }
 struct GitWorktree: Identifiable, Hashable, Sendable { let path:String; let branch:String; var id:String{path} }
-struct GitSnapshot: Sendable {
+struct GitSnapshot: Equatable, Sendable {
     var branch = "HEAD"; var upstream = ""; var ahead=0; var behind=0
     var files:[GitFile]=[]; var branches:[GitBranch]=[]; var stashes:[GitStash]=[]
     var worktrees:[GitWorktree]=[]; var remotes:[String]=[]
-    var remote = ""; var mergeRef = ""; var operation = ""; var history=""
+    var remote = ""; var mergeRef = ""; var operation = ""; var graphRevision=""
     var head = ""; var fetchedHead = ""; var indexSummary = ""; var workingNumstat = ""; var stagedNumstat = ""
     var dirty:Bool { !files.isEmpty }
     var conflicts:Int { files.filter(\.conflict).count }
-    static func load(_ repo:String) throws -> GitSnapshot {
+
+    // Porcelain v2 returns the complete worktree status and immutable branch
+    // metadata in one process. Its NUL-delimited paths are not shell-quoted.
+    static func parseStatus(_ raw:String)->GitSnapshot{
         var s=GitSnapshot()
-        let data = try Git.checked(repo,["status","--porcelain=v1","-z","--untracked-files=all"],read:true)
-        let parts=data.split(separator:"\0",omittingEmptySubsequences:true).map(String.init)
-        var cursor=0
-        while cursor<parts.count {
-            let item=parts[cursor];cursor+=1
-            guard item.count>=3 else { continue }
-            let code=String(item.prefix(2)); let path=String(item.dropFirst(3))
-            let renamed = (code.contains("R") || code.contains("C")) && cursor<parts.count
-            let old = renamed ? parts[cursor] : nil
-            if renamed {cursor+=1}
-            s.files.append(GitFile(code:code,path:path,oldPath:old))
+        let parts=raw.split(separator:"\0",omittingEmptySubsequences:true)
+        var i=0
+        while i<parts.count{
+            let record=parts[i];i+=1
+            if record.hasPrefix("# branch.oid "){
+                let value=String(record.dropFirst(13));s.head=value=="(initial)" ? "":value
+            }else if record.hasPrefix("# branch.head "){
+                let value=String(record.dropFirst(14));s.branch=value=="(detached)" ? "HEAD détachée":value
+            }else if record.hasPrefix("# branch.upstream "){
+                s.upstream=String(record.dropFirst(18))
+            }else if record.hasPrefix("# branch.ab "){
+                let values=record.dropFirst(12).split(separator:" ")
+                if values.count==2{s.ahead=Int(values[0].dropFirst()) ?? 0;s.behind=Int(values[1].dropFirst()) ?? 0}
+            }else if record.hasPrefix("? "){
+                s.files.append(GitFile(code:"??",path:String(record.dropFirst(2)),oldPath:nil))
+            }else if record.hasPrefix("1 ") || record.hasPrefix("2 ") || record.hasPrefix("u "){
+                let isRename=record.hasPrefix("2 ")
+                let splits=record.hasPrefix("u ") ? 10:isRename ? 9:8
+                let fields=record.split(separator:" ",maxSplits:splits,omittingEmptySubsequences:false)
+                // A rename's old path is a separate NUL record. Consume it
+                // even if the primary record is malformed, never as status.
+                let old=isRename && i<parts.count ? String(parts[i]):nil
+                if isRename && i<parts.count{i+=1}
+                guard fields.count==splits+1,fields[1].count==2 else{continue}
+                let code=String(fields[1]).replacingOccurrences(of:".",with:" ")
+                s.files.append(GitFile(code:code,path:String(fields.last!),oldPath:old))
+            }
         }
+        return s
+    }
+    // Repo-picker summaries only count records. Avoid materializing a
+    // GitFile and pathname strings for every file of every background repo.
+    static func parseSummary(_ raw:String)->(branch:String,changes:Int,ahead:Int,behind:Int){
+        var branch="",changes=0,ahead=0,behind=0,skipOldPath=false
+        for record in raw.split(separator:"\0",omittingEmptySubsequences:true){
+            if skipOldPath{skipOldPath=false;continue}
+            if record.hasPrefix("# branch.head "){
+                let value=String(record.dropFirst(14));branch=value=="(detached)" ? "HEAD détachée":value
+            }else if record.hasPrefix("# branch.ab "){
+                let values=record.dropFirst(12).split(separator:" ")
+                if values.count==2{ahead=Int(values[0].dropFirst()) ?? 0;behind=Int(values[1].dropFirst()) ?? 0}
+            }else if record.hasPrefix("2 "){changes+=1;skipOldPath=true}
+            else if record.hasPrefix("1 ") || record.hasPrefix("u ") || record.hasPrefix("? "){changes+=1}
+        }
+        return(branch,changes,ahead,behind)
+    }
+    static func load(_ repo:String) throws -> GitSnapshot {
+        var s=parseStatus(try Git.checked(repo,["status","--porcelain=v2","--branch","--ahead-behind","-z","--untracked-files=all"],read:true))
+        // The raw index fingerprint is intentionally always read: it remains a
+        // safety guard against an external Git tool changing index contents.
         s.indexSummary=Git.read(repo,["diff","--cached","--raw","--no-abbrev","-z","--no-ext-diff"]).text
-        s.workingNumstat=Git.read(repo,["diff","--numstat","-z","--no-ext-diff","--no-textconv","--find-renames"]).text
-        s.stagedNumstat=Git.read(repo,["diff","--cached","--numstat","-z","--no-ext-diff","--no-textconv","--find-renames"]).text
-        let branch=Git.read(repo,["symbolic-ref","--quiet","--short","HEAD"])
-        s.branch=branch.ok ? branch.trimmed : "HEAD détachée"
-        let head=Git.read(repo,["rev-parse","HEAD"]); s.head=head.ok ? head.trimmed : ""
-        let up=Git.read(repo,["rev-parse","--abbrev-ref","--symbolic-full-name","@{upstream}"])
-        if up.ok {
-            s.upstream=up.trimmed
-            let counts=Git.read(repo,["rev-list","--left-right","--count","HEAD...@{upstream}"]).trimmed.split(whereSeparator:{$0.isWhitespace})
-            if counts.count==2 { s.ahead=Int(counts[0]) ?? 0; s.behind=Int(counts[1]) ?? 0 }
+        // Numstat is visual metadata. Don't start two more Git subprocesses
+        // for an empty index or a working tree with only untracked paths.
+        if s.files.contains(where:{(!$0.untracked && $0.unstaged) || $0.conflict}){
+            s.workingNumstat=Git.read(repo,["diff","--numstat","-z","--no-ext-diff","--no-textconv","--find-renames"]).text
         }
-        let remote=Git.read(repo,["config","--get","branch.\(s.branch).remote"])
-        let merge=Git.read(repo,["config","--get","branch.\(s.branch).merge"])
-        s.remote=remote.ok ? remote.trimmed : ""; s.mergeRef=merge.ok ? merge.trimmed : ""
+        if !s.indexSummary.isEmpty || s.files.contains(where:{$0.staged || $0.conflict}){
+            s.stagedNumstat=Git.read(repo,["diff","--cached","--numstat","-z","--no-ext-diff","--no-textconv","--find-renames"]).text
+        }
+        // One configuration lookup preserves push settings even for a missing
+        // upstream; exact subsection names avoid regexp injection.
+        let branchConfig=Git.read(repo,["config","--null","--get-regexp","^branch\\..*\\.(remote|merge)$"])
+        let configPrefix="branch."+s.branch+"."
+        if branchConfig.ok{
+            for record in branchConfig.text.split(separator:"\0"){
+                let pair=record.split(separator:"\n",maxSplits:1,omittingEmptySubsequences:false)
+                guard pair.count==2 else{continue}
+                if pair[0]==configPrefix+"remote"{s.remote=String(pair[1]).trimmingCharacters(in:.whitespacesAndNewlines)}
+                if pair[0]==configPrefix+"merge"{s.mergeRef=String(pair[1]).trimmingCharacters(in:.whitespacesAndNewlines)}
+            }
+        }
         s.remotes=Git.read(repo,["remote"]).trimmed.split(separator:"\n").map(String.init)
-        let local=Git.read(repo,["for-each-ref","--sort=refname","--format=%(refname:short)","refs/heads"]).trimmed
-        let distant=Git.read(repo,["for-each-ref","--sort=refname","--format=%(refname:short)%09%(symref)","refs/remotes"]).trimmed
-        s.branches=local.split(separator:"\n").map{ GitBranch(name:String($0),remote:false) } + distant.split(separator:"\n").compactMap{ line in
-            let p=line.split(separator:"\t",omittingEmptySubsequences:false)
-            guard !p.isEmpty, p.count == 1 || p[1].isEmpty else { return nil }
-            return GitBranch(name:String(p[0]),remote:true)
+        // The same listing gives local/remote branches, the exact upstream OID
+        // needed by force-with-lease, and every ref (including tags and stash)
+        // needed to invalidate the graph without running a graph log each poll.
+        let refListing=try Git.checked(repo,["for-each-ref","--sort=refname","--format=%(refname)%09%(refname:short)%09%(symref)%09%(objectname)%09%(upstream)"],read:true)
+        var refOIDs:[String:String]=[:],upstreamRef=""
+        var locals:[GitBranch]=[],remotes:[GitBranch]=[]
+        for line in refListing.split(separator:"\n"){
+            let fields=line.split(separator:"\t",omittingEmptySubsequences:false)
+            guard fields.count==5 else{continue}
+            let full=String(fields[0]),short=String(fields[1])
+            refOIDs[full]=String(fields[3])
+            if full=="refs/heads/"+s.branch{upstreamRef=String(fields[4])}
+            if full.hasPrefix("refs/heads/"){locals.append(GitBranch(name:short,remote:false))}
+            else if full.hasPrefix("refs/remotes/"),fields[2].isEmpty{
+                remotes.append(GitBranch(name:short,remote:true))
+            }
         }
-        s.stashes=Git.read(repo,["stash","list","--format=%gd%x09%H%x09%gs"]).trimmed.split(separator:"\n").compactMap{ l in
-            let p=l.split(separator:"\t",maxSplits:2,omittingEmptySubsequences:false)
-            return p.count == 3 ? GitStash(ref:String(p[0]),message:String(p[2]),oid:String(p[1])) : nil
+        s.branches=locals+remotes
+        // Git status may report a configured but deleted upstream; retain
+        // the prior behavior of exposing it as unpublished (no lease OID).
+        if !s.upstream.isEmpty{
+            if let oid=refOIDs[upstreamRef],!oid.isEmpty{s.fetchedHead=oid}
+            else {
+                let upstream=Git.read(repo,["rev-parse","--verify","@{upstream}"])
+                if upstream.ok{s.fetchedHead=upstream.trimmed}
+                else{s.upstream="";s.ahead=0;s.behind=0}
+            }
         }
         let wt=Git.read(repo,["worktree","list","--porcelain","-z"]).text
         var path="", b=""
@@ -133,17 +197,34 @@ struct GitSnapshot: Sendable {
             if field=="detached" { b="HEAD détachée" }
         }
         if !path.isEmpty { s.worktrees.append(GitWorktree(path:path,branch:b)) }
-        for (marker,op) in [("rebase-merge","rebase"),("rebase-apply","rebase"),("MERGE_HEAD","merge"),("CHERRY_PICK_HEAD","cherry-pick"),("REVERT_HEAD","revert")] {
-            let g=Git.read(repo,["rev-parse","--git-path",marker])
-            if g.ok {
-                let p=g.trimmed.hasPrefix("/") ? g.trimmed : URL(fileURLWithPath:repo).appendingPathComponent(g.trimmed).path
-                if FileManager.default.fileExists(atPath:p) { s.operation=op; break }
+        // Rebase/merge/sequencer markers are worktree-specific. Looking up
+        // the real Git directory once is correct for linked worktrees too.
+        let directory=try Git.checked(repo,["rev-parse","--absolute-git-dir"],read:true)
+        let absolutePath=directory.hasSuffix("\n") ? String(directory.dropLast()):directory
+        guard absolutePath.hasPrefix("/") else{throw GitFailure(message:"Impossible de localiser le dossier Git.")}
+        let gitDir=URL(fileURLWithPath:absolutePath,isDirectory:true)
+        do{
+            for (marker,op) in [("rebase-merge","rebase"),("rebase-apply","rebase"),("MERGE_HEAD","merge"),("CHERRY_PICK_HEAD","cherry-pick"),("REVERT_HEAD","revert")]{
+                if FileManager.default.fileExists(atPath:gitDir.appendingPathComponent(marker).path){s.operation=op;break}
             }
         }
-        if !s.upstream.isEmpty {
-            let oid=Git.read(repo,["rev-parse","@{upstream}"]); if oid.ok { s.fetchedHead=oid.trimmed }
+        // Ref identity is enough for ordinary graph updates. Include the
+        // shallow/grafts metadata as these can change topology with stable
+        // ref OIDs. No history walk is needed on routine status refreshes.
+        var topology=""
+        do{
+            let common=gitDir.appendingPathComponent("commondir")
+            let commonDir:URL
+            if let text=try? String(contentsOf:common,encoding:.utf8){
+                let path=text.trimmingCharacters(in:.newlines)
+                commonDir=path.hasPrefix("/") ? URL(fileURLWithPath:path):gitDir.appendingPathComponent(path).standardizedFileURL
+            }else{commonDir=gitDir}
+            for marker in ["shallow","info/grafts"]{
+                let url=commonDir.appendingPathComponent(marker)
+                if let data=try? Data(contentsOf:url){topology+="\0"+String(decoding:data,as:UTF8.self)}
+            }
         }
-        s.history=Git.read(repo,["log","--graph","--all","--format=%h%x1f%s%x1f%an%x1f%at%x1f%D","--decorate=short","--color=never","-n","120"]).text
+        s.graphRevision=s.head+"\0"+s.branch+"\0"+refListing+topology
         return s
     }
     func pushDestination() throws -> (String,String) {

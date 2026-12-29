@@ -117,3 +117,29 @@ enum ReviewDiff{
     }
 }
 
+
+/// Prepared once for a displayed diff, rather than parsing again on every
+/// SwiftUI invalidation (typing a commit, changing font size or polling).
+struct ReviewDiffPresentation:Sendable {
+    struct Key:Equatable,Sendable {
+        let raw:String
+        let sideBySide:Bool
+    }
+    let key:Key
+    let binary:Bool
+    let lines:[ReviewDiffLine]
+    let pairs:[ReviewDiffPair]
+    let additions:Int
+    let deletions:Int
+    let hasTextChanges:Bool
+    static func prepare(_ key:Key,reusing previous:ReviewDiffPresentation?=nil)->ReviewDiffPresentation {
+        let same=previous?.key.raw==key.raw ? previous:nil
+        let binary=same?.binary ?? DiffExplanation.isBinary(key.raw)
+        let lines=same?.lines ?? (binary ? []:ReviewDiff.lines(key.raw))
+        let additions=same?.additions ?? lines.reduce(0){$0+($1.addition ? 1:0)}
+        let deletions=same?.deletions ?? lines.reduce(0){$0+($1.deletion ? 1:0)}
+        let changes=same?.hasTextChanges ?? lines.contains{$0.addition || $0.deletion || $0.context}
+        let pairs=key.sideBySide && changes ? (same?.key.sideBySide==true ? same!.pairs:ReviewDiff.pairs(lines)):[]
+        return ReviewDiffPresentation(key:key,binary:binary,lines:lines,pairs:pairs,additions:additions,deletions:deletions,hasTextChanges:changes)
+    }
+}

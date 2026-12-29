@@ -22,7 +22,7 @@ import Foundation
     try g(["switch","-c","feature"]);try write("feat.txt","feature\n");try g(["add","-A"]);try g(["commit","-m","feature"])
     try g(["switch","--","main"]);try write("main.txt","main\n");try g(["add","-A"]);try g(["commit","-m","main"]);try g(["merge","--no-ff","--no-edit","--","feature"]);try g(["tag","v1"])
     try g(["branch","side","HEAD^1"]);try g(["switch","--","side"]);try write("side.txt","side\n");try g(["add","-A"]);try g(["commit","-m","side only"]);try g(["switch","--","main"])
-    let all=try GitGraph.load(repo,all:true,limit:10),active=try GitGraph.load(repo,all:false,limit:10)
+    let all=try GitGraph.load(repo,all:true,limit:10,retainLaneStates:true),active=try GitGraph.load(repo,all:false,limit:10)
     try check(all.rows.count==5 && active.rows.count==4 && all.rows.contains{$0.commit.subject=="side only"} && !active.rows.contains{$0.commit.subject=="side only"},"scope all versus active branch")
     try check(active.rows.first!.commit.isMerge && active.rows.first!.commit.refs.contains("tag: v1") && active.rows.first!.commit.head,"real merge parents/tag/HEAD parsed")
     try check(active.rows.allSatisfy{$0.commit.hash.count==40 && $0.commit.author=="Test Graph"},"metadata and full SHA")
