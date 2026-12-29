@@ -1,3 +1,9 @@
+# Asternod 0.9.7 — workspace navigation and sync clarity
+
+- Native quick actions (⌘K) to search repositories, branches and commands; favorite and recent repositories persist locally. Draft commit text is preserved while switching between repositories in the same session.
+- Explicit remote-tracking state, contextual Fetch/Pull/Push availability and clear protected-force-push wording. Jump to HEAD and search the graph without navigating on every keystroke.
+- Filter working files by name or path without changing the index or commit scope.
+
 # Asternod 0.9.6 — commit messages and naming guidelines
 
 - Separate required subject and optional multiline body, with editable AI-generated suggestions for both and descriptions visible in commit history.

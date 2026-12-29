@@ -1,5 +1,9 @@
 # Asternod — direction produit et benchmark des clients Git
 
+## Mise à jour 0.9.7 — navigation et clarté
+- Palette de commandes clavier, favoris et récents, brouillons par dépôt durant la session, indication distincte de l’état distant, filtre des fichiers sans modification de l’index.
+- Pistes suivantes : stash visuel, comparaison arbitraire de références, cherry-pick/revert avec gardes, worktrees en création et rebase interactif.
+
 ## Mise à jour 0.9.5 — atelier de fusion
 - Inspiré des atouts de [GitKraken](https://help.gitkraken.com/gitkraken-desktop/branching-and-merging/), [VS Code](https://code.visualstudio.com/docs/sourcecontrol/merge-conflicts) et [Tower](https://www.git-tower.com/help/guides/branches-and-tags/merge-conflicts/mac) : comparaison des lignes alignées, navigation par fichier/bloc, aperçu du résultat sans marqueurs, provenance, disposition redimensionnable, validation et passage au fichier suivant.
 - Tests sur merge et rebase synthétiques : sélection mixte dans l'ordre visuel, résultat de fichier entier, retouche manuelle et annulation de confirmation sans perte, indexation ciblée et reprise explicite de Git.

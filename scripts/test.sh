@@ -17,6 +17,6 @@ git config --global core.hooksPath /dev/null
 export XDG_CONFIG_HOME="$TEST_CONFIG"
 for test in Tests/*Smoke.swift; do
   name=$(basename "$test" .swift)
-  xcrun swiftc -swift-version 5 -parse-as-library Sources/Git.swift Sources/Review.swift Sources/Partial.swift Sources/Graph.swift Sources/Discard.swift Sources/Explanation.swift Sources/Preferences.swift Sources/GitTooling.swift Sources/GitSafety.swift Sources/Timeline.swift Sources/CommitAssistant.swift Sources/Conflicts.swift Sources/ConflictPresentation.swift "$test" -o "build/tests/$name"
+  xcrun swiftc -swift-version 5 -parse-as-library Sources/Git.swift Sources/Review.swift Sources/Partial.swift Sources/Graph.swift Sources/Discard.swift Sources/Explanation.swift Sources/Preferences.swift Sources/GitTooling.swift Sources/GitSafety.swift Sources/Timeline.swift Sources/CommitAssistant.swift Sources/Conflicts.swift Sources/ConflictPresentation.swift Sources/WorkspaceUX.swift "$test" -o "build/tests/$name"
   "build/tests/$name"
 done

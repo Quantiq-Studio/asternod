@@ -68,6 +68,10 @@ Ouvrir la roue dentée ou ⌘,. Six onglets : Général, Apparence, Historique, 
 - Dépôts → menu … → Initialiser un dépôt : dossier nouveau ou existant non-Git ; refuse un dossier situé dans un dépôt existant.
 
 
+## Navigation et synchronisation
+
+⌘K ouvre les actions rapides : recherchez un dépôt, une branche à comparer ou une commande Git. Les favoris et dépôts récemment ouverts sont mémorisés localement. Un brouillon de commit reste disponible pendant les changements de dépôt au sein de la session. Le bandeau Git décrit le dernier état distant connu (Fetch l’actualise), le filtre des modifications est uniquement visuel et le bouton HEAD retrouve le commit courant.
+
 ## Assistant de message de commit (optionnel)
 
 Réglages → IA : choisir OpenAI (API et sa propre clé, enregistrée dans le Trousseau macOS) ou un modèle Ollama installé sur le serveur local. La plateforme API OpenAI est distincte de l’abonnement ChatGPT. Vous pouvez enregistrer une consigne personnalisée de nommage dans Réglages → IA (langue, conventions, préfixes, etc.). Elle complète le diff indexé et est visible dans l’aperçu avant chaque envoi. L’assistant est désactivé par défaut ; aucun abonnement Asternod, aucune requête en arrière-plan.

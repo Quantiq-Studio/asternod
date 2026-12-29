@@ -24,7 +24,7 @@ struct LaneMark:View {
         }.frame(width:size,height:size).accessibilityHidden(true)
     }
 }
-enum RepoFilter:String,CaseIterable,Identifiable {case all="Tous",dirty="Modifiés",sync="À sync.";var id:String{rawValue}}
+enum RepoFilter:String,CaseIterable,Identifiable {case all="Tous",favorites="Favoris",dirty="Modifiés",sync="À sync.";var id:String{rawValue}}
 struct HistoryLine:Identifiable {
     let id:Int;let sha:String?;let shortSHA:String;let title:String;let author:String;let date:String;let refs:[String]
     init(_ c:GraphCommit,index:Int){
@@ -289,7 +289,8 @@ struct Pending: Identifiable {
 }
 @MainActor final class Workspace: ObservableObject {
     @Published var repos:[RepoEntry]=[]
-    @Published var selected:String? { didSet { if selected != oldValue { UserDefaults.standard.set(selected,forKey:"selectedRepo"); snapshot=nil;message="";result="";failed=false;refresh() } } }
+    @Published private(set) var repositoryOrder=RepositoryOrder()
+    @Published var selected:String? { didSet { if selected != oldValue { if let selected{repositoryOrder.visit(selected);saveRepositoryOrder()};UserDefaults.standard.set(selected,forKey:"selectedRepo"); snapshot=nil;message="";result="";failed=false;refresh() } } }
     @Published var snapshot:GitSnapshot?
     @Published var busy=false
     @Published var resolutionOpen=false
@@ -307,17 +308,22 @@ struct Pending: Identifiable {
     private var revision=0
     private var initialized=false
     init(){
+        repositoryOrder=RepositoryOrder(favorites:UserDefaults.standard.stringArray(forKey:"favoriteRepos") ?? [],recent:UserDefaults.standard.stringArray(forKey:"recentRepos") ?? [])
         let saved=UserDefaults.standard.stringArray(forKey:"repos")
         repos=(saved ?? []).map{RepoEntry(path:$0)}
         selected=UserDefaults.standard.string(forKey:"selectedRepo").flatMap{p in repos.contains(where:{$0.path==p}) ? p:nil} ?? repos.first?.path
+        if let selected{repositoryOrder.visit(selected);saveRepositoryOrder()}
         initialized=true
         refresh()
         refreshSummaries()
     }
     var name:String { selected.map{URL(fileURLWithPath:$0).lastPathComponent} ?? "Aucun dépôt" }
+    var sortedRepos:[RepoEntry]{repositoryOrder.ordered(repos.map(\.path)).map{RepoEntry(path:$0)}}
+    func saveRepositoryOrder(){UserDefaults.standard.set(repositoryOrder.favorites,forKey:"favoriteRepos");UserDefaults.standard.set(repositoryOrder.recent,forKey:"recentRepos")}
+    func toggleFavorite(_ path:String){repositoryOrder.toggleFavorite(path);saveRepositoryOrder()}
     func save(){UserDefaults.standard.set(repos.map(\.path),forKey:"repos");refreshSummaries()}
-    func select(_ path:String){guard !resolutionOpen else{return};if !repos.contains(where:{$0.path==path}){repos.append(RepoEntry(path:path));save()};selected=path}
-    func remove(_ path:String){guard !busy else{return}; repos.removeAll{$0.path==path};save();if selected==path{selected=repos.first?.path}}
+    func select(_ path:String){guard !resolutionOpen,!busy,pending==nil else{return};if !repos.contains(where:{$0.path==path}){repos.append(RepoEntry(path:path));save()};selected=path}
+    func remove(_ path:String){guard !busy else{return}; repos.removeAll{$0.path==path};repositoryOrder.remove(path);saveRepositoryOrder();save();if selected==path{selected=repos.first?.path}}
     func chooseFolder(scan:Bool){
         guard !resolutionOpen else{return}
         let panel=NSOpenPanel();panel.canChooseFiles=false;panel.canChooseDirectories=true;panel.allowsMultipleSelection = !scan;panel.prompt=scan ? "Rechercher" : "Ajouter";panel.message=scan ? "Sélectionnez un dossier contenant vos dépôts Git." : "Sélectionnez un dépôt local ou un worktree."
@@ -440,11 +446,11 @@ struct Pending: Identifiable {
             let refspec=s.upstream.isEmpty ? "refs/heads/\(s.branch):\(ref)" : "\(s.head):\(ref)"
             var args=["push","--porcelain"]
             if force {
-                guard !["main","master","develop","production","staging","release"].contains(s.branch),!["refs/heads/main","refs/heads/master","refs/heads/develop","refs/heads/production","refs/heads/staging","refs/heads/release"].contains(ref),!s.fetchedHead.isEmpty,!s.upstream.isEmpty,s.remote==remote,s.mergeRef==ref else { throw GitFailure(message:"Push forcé indisponible sur cette branche. Un upstream avec une référence connue est obligatoire ; les branches principales sont protégées.") }
+                guard WorkspaceActions.canLease(s) else{throw GitFailure(message:"Push forcé indisponible sur cette branche. Un upstream avec une référence connue est obligatoire ; les branches principales sont protégées.")}
                 args.append("--force-with-lease=\(ref):\(s.fetchedHead)")
             } else if s.upstream.isEmpty {args.append("--set-upstream")}
             args += [remote,refspec]
-            proposal(title:force ? "Push avec lease" : "Push", detail:"\(s.branch) → \(remote)/\(ref.replacingOccurrences(of:"refs/heads/",with:""))"+(force ? "\nRéécrit l’historique distant uniquement si sa référence correspond encore à celle observée.":"\nSeule cette branche sera envoyée."),args:args,dangerous:force)
+            proposal(title:force ? "Push forcé protégé (avec lease)" : "Push", detail:"\(s.branch) → \(remote)/\(ref.replacingOccurrences(of:"refs/heads/",with:""))"+(force ? "\nRéécrit l’historique distant uniquement si sa référence correspond encore à celle observée.":"\nSeule cette branche sera envoyée."),args:args,dangerous:force)
         }catch {message=error.localizedDescription;failed=true}
     }
     func switchBranch(_ b:GitBranch){
@@ -516,6 +522,11 @@ struct WorkspaceView:View {
     @State private var diffStaged=false
     @State private var commitText=""
     @State private var commitBody=""
+    @State private var commitDrafts:[String:(title:String,body:String)]=[:]
+    @State private var workingFilter=""
+    @State private var quickOpen=false
+    @State private var quickTarget:QuickTarget?
+    @FocusState private var graphSearchFocus:Bool
     @State private var newName=""
     @State private var stashName=""
     @State private var branchSearch=""
@@ -564,7 +575,7 @@ struct WorkspaceView:View {
     @AppStorage("graphAllBranches") private var graphAll=true
     @State private var graphLimit=250
     @State private var graphSearch=""
-    @State private var graphCursor=0
+    @State private var graphCursor = -1
     @State private var graphTarget:String?
     @State private var graphJump=UUID()
     @AppStorage("graphLaneScale") private var graphLaneScale=1.0
@@ -612,6 +623,9 @@ struct WorkspaceView:View {
             }.frame(minWidth:840,minHeight:590)
             }
         }.navigationTitle(store.name).tint(accent).preferredColorScheme(theme=="light" ? .light:theme=="dark" ? .dark:nil)
+        .sheet(isPresented:$quickOpen,onDismiss:{if let target=quickTarget{quickTarget=nil;performQuick(target)}}){
+            QuickPalette(entries:quickEntries,accent:accent,onPick:{quickTarget=$0})
+        }
         .sheet(isPresented:$store.showClone){CloneRepositoryView(store:store)}
         .sheet(item:$assistantRequest){request in
             CommitAssistantView(request:request,onAccept:{message in
@@ -648,13 +662,13 @@ struct WorkspaceView:View {
         }
          .onChange(of:focusDiff){_,new in if new{previousVisibility=visibility;visibility = .detailOnly}else{visibility=previousVisibility}}
         .onChange(of:tab){_,_ in if focusDiff{focusDiff=false};reviewFilter=nil}
-        .onChange(of:store.selected){_,_ in if conflictRequest != nil{closeConflict()};repoPicker=false;showDiff=false;reviewFilter=nil;graphToken=UUID();graphResult=nil;graphLoading=false;graphError="";graphLimit=pageSize;graphSearch="";graphCursor=0;graphTarget=nil;focusDiff=false;file=nil;diff="";lastDiffKey="";commitText="";commitBody="";selectedCommit=nil;selectedHistory=nil;commitReview=nil;selectedCommitFile=nil;commitPreview="";commitError="";selectedBranch=nil;branchReview=nil;branchFile=nil;branchPreview="";branchError="";tab = .changes}
+        .onChange(of:store.selected){old,new in if let old{commitDrafts[old]=(commitText,commitBody)}; if conflictRequest != nil{closeConflict()};repoPicker=false;showDiff=false;reviewFilter=nil;graphToken=UUID();graphResult=nil;graphLoading=false;graphError="";graphLimit=pageSize;graphSearch="";graphCursor = -1;graphTarget=nil;focusDiff=false;file=nil;diff="";lastDiffKey="";commitText=new.flatMap{commitDrafts[$0]?.title} ?? "";commitBody=new.flatMap{commitDrafts[$0]?.body} ?? "";workingFilter="";selectedCommit=nil;selectedHistory=nil;commitReview=nil;selectedCommitFile=nil;commitPreview="";commitError="";selectedBranch=nil;branchReview=nil;branchFile=nil;branchPreview="";branchError="";tab = .changes}
         .onChange(of:store.refreshed){_,_ in if let f=file {if let updated=store.snapshot?.files.first(where:{$0.path==f.path}){if !f.staged && updated.staged && !updated.unstaged{diffStaged=true};if f.staged && !updated.staged && updated.unstaged{diffStaged=false};file=updated;loadDiff(updated)}else{file=nil;diff="";if tab == .changes{focusDiff=false;showDiff=false}}}}
-        .onChange(of:store.message){_,new in if new=="Commit : terminé."{commitText="";commitBody=""}}
+        .onChange(of:store.message){_,new in if new=="Commit : terminé."{commitText="";commitBody="";if let repo=store.selected{commitDrafts.removeValue(forKey:repo)}}}
         .onChange(of:store.snapshot?.history){_,_ in if graphResult != nil,!graphLoading{reloadGraph()}}
         .onChange(of:graphAll){_,_ in graphLimit=pageSize;reloadGraph()}
         .onChange(of:rawPageSize){_,_ in graphLimit=pageSize;reloadGraph()}
-        .onChange(of:graphSearch){_,_ in graphCursor=0;selectGraphMatch(0)}
+        .onChange(of:graphSearch){_,_ in graphCursor = -1}
         .onChange(of:store.snapshot?.head){_,new in if new != nil,tab == .branches,let choice=selectedBranch{inspectBranch(choice)}}
     }
     var navigationRail:some View {
@@ -708,13 +722,14 @@ struct WorkspaceView:View {
     }
     var repositoryChooser:some View{
         VStack(alignment:.leading,spacing:8){
-            HStack{Text("Dépôts locaux").font(.headline);Spacer();Button{repoPicker=false}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
+            HStack{Text("Dépôts locaux").font(.headline);Spacer();Button{repoPicker=false;quickOpen=true}label:{Label("Actions rapides",systemImage:"magnifyingglass").font(.caption)}.buttonStyle(.borderless);Button{repoPicker=false}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
             HStack(spacing:7){Image(systemName:"magnifyingglass").foregroundStyle(.secondary);TextField("Rechercher un dépôt",text:$filter).textFieldStyle(.plain)}.padding(8).background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:7))
             Picker("Filtre",selection:$repoFilter){ForEach(RepoFilter.allCases){f in Text(f.rawValue).tag(f)}}.labelsHidden().pickerStyle(.segmented)
             ScrollView{LazyVStack(alignment:.leading,spacing:3){
-                ForEach(store.repos.filter{r in let summary=store.summaries[r.path];return (filter.isEmpty || r.name.localizedCaseInsensitiveContains(filter) || r.path.localizedCaseInsensitiveContains(filter)) && (repoFilter == .all || (repoFilter == .dirty && (summary?.changes ?? 0)>0) || (repoFilter == .sync && ((summary?.ahead ?? 0)+(summary?.behind ?? 0)>0)))}){r in
+                ForEach(store.sortedRepos.filter{r in let summary=store.summaries[r.path];return (filter.isEmpty || r.name.localizedCaseInsensitiveContains(filter) || r.path.localizedCaseInsensitiveContains(filter)) && (repoFilter == .all || (repoFilter == .favorites && store.repositoryOrder.favorites.contains(r.path)) || (repoFilter == .dirty && (summary?.changes ?? 0)>0) || (repoFilter == .sync && ((summary?.ahead ?? 0)+(summary?.behind ?? 0)>0)))}){r in
                     HStack(spacing:3){
                         Button{store.select(r.path);repoPicker=false}label:{RepoRow(repo:r,summary:store.summaries[r.path]).padding(.horizontal,8).contentShape(Rectangle())}.buttonStyle(.plain)
+                        Button{store.toggleFavorite(r.path)}label:{Image(systemName:store.repositoryOrder.favorites.contains(r.path) ? "star.fill":"star").font(.caption).foregroundStyle(store.repositoryOrder.favorites.contains(r.path) ? Color.orange:.secondary)}.buttonStyle(.borderless).help(store.repositoryOrder.favorites.contains(r.path) ? "Retirer des favoris":"Ajouter aux favoris")
                         Menu{Button("Ouvrir dans le Finder"){NSWorkspace.shared.selectFile(nil,inFileViewerRootedAtPath:r.path)};Button("Retirer de la liste",role:.destructive){store.remove(r.path)}}label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).frame(width:22).help("Gérer le dépôt "+r.name)
                     }.background(store.selected==r.path ? accent.opacity(0.12):Color.clear,in:RoundedRectangle(cornerRadius:6))
                 }
@@ -864,19 +879,101 @@ struct WorkspaceView:View {
     }
 
 
+    private var quickEntries:[QuickEntry]{
+        let snap=store.snapshot
+        let available = !store.busy && !store.resolutionOpen && store.pending==nil
+        func item(_ c:QuickCommand,_ title:String,_ detail:String,_ icon:String,_ words:String="",_ enabled:Bool=true)->QuickEntry{
+            QuickEntry(target:.command(c),title:title,subtitle:detail,icon:icon,keywords:words,enabled:available && enabled)
+        }
+        var entries=[
+            item(.changes,"Modifications locales","Afficher les fichiers à indexer et le commit","square.and.pencil","working changes commit",snap != nil),
+            item(.head,"Afficher HEAD","Dernier commit de la branche active","location.fill","graph historique",snap?.head.isEmpty == false),
+            item(.search,"Rechercher un commit","Recherche dans le graphe affiché","magnifyingglass","historique SHA auteur",snap != nil),
+            item(.fetch,"Actualiser les références (Fetch)","Récupère les références distantes, sans modifier les fichiers","arrow.down.circle","sync remote",snap?.remotes.isEmpty == false),
+            item(.pull,"Récupérer (Pull)",snap.flatMap{WorkspaceActions.pullUnavailableReason($0,rebase:false)} ?? "Mise à jour fast-forward uniquement","arrow.down.to.line","sync fast forward",snap.map{WorkspaceActions.canPull($0,rebase:false)} ?? false),
+            item(.pullRebase,"Récupérer avec rebase",snap.flatMap{WorkspaceActions.pullUnavailableReason($0,rebase:true)} ?? "Réapplique les commits locaux sur la branche suivie","arrow.triangle.branch","pull rebase",snap.map{WorkspaceActions.canPull($0,rebase:true)} ?? false),
+            item(.push,"Envoyer (Push)",snap.flatMap{WorkspaceActions.pushUnavailableReason($0)} ?? "Envoie les commits de la branche active","arrow.up.to.line","sync publier",snap.map{WorkspaceActions.canPush($0)} ?? false),
+            item(.stash,"Mettre de côté (Stash)","Conserve les modifications localement","tray.and.arrow.down","stash",snap?.dirty == true && snap?.operation.isEmpty == true),
+            item(.recovery,"Récupération Git","Consulter le reflog local","clock.arrow.circlepath","reflog undo",snap != nil),
+            item(.newBranch,"Nouvelle branche","Créer une branche depuis HEAD","plus","branch",snap?.head.isEmpty == false && snap?.operation.isEmpty == true),
+            item(.reveal,"Afficher dans le Finder","Ouvrir le dossier du dépôt","folder","finder",store.selected != nil),
+            item(.clone,"Cloner un dépôt","Ajouter un dépôt à partir d’une URL","arrow.down.to.line","clone")
+        ]
+        for r in store.sortedRepos{
+            let summary=store.summaries[r.path]
+            let detail=(summary.map{$0.branch+" · "} ?? "")+r.path.replacingOccurrences(of:FileManager.default.homeDirectoryForCurrentUser.path,with:"~")
+            entries.append(QuickEntry(target:.repository(r.path),title:r.name,subtitle:detail,icon:store.repositoryOrder.favorites.contains(r.path) ? "star.fill":"folder",keywords:"dépôt repository",enabled:available))
+        }
+        for b in snap?.branches ?? []{
+            entries.append(QuickEntry(target:.branch(b),title:b.name,subtitle:b.remote ? "Branche distante · comparer à HEAD":"Branche locale · comparer à HEAD",icon:b.remote ? "cloud":"arrow.triangle.branch",keywords:"branche branch compare",enabled:available))
+        }
+        return entries
+    }
+    private func performQuick(_ target:QuickTarget){
+        guard !store.busy,!store.resolutionOpen,store.pending==nil else{return}
+        switch target{
+        case .repository(let path):store.select(path)
+        case .branch(let b):if store.snapshot?.branches.contains(b)==true{inspectBranch(b)}
+        case .command(let command):
+            switch command{
+            case .changes:selectWorking()
+            case .head:jumpToHead()
+            case .search:graphSearchFocus=true
+            case .fetch:if store.snapshot?.remotes.isEmpty==false{store.fetch()}
+            case .pull:if let s=store.snapshot,WorkspaceActions.canPull(s,rebase:false){store.pull()}
+            case .pullRebase:if let s=store.snapshot,WorkspaceActions.canPull(s,rebase:true){store.pull(rebase:true)}
+            case .push:if let s=store.snapshot,WorkspaceActions.canPush(s){store.push()}
+            case .stash:if store.snapshot?.dirty==true,store.snapshot?.operation.isEmpty==true{store.stash("")}
+            case .recovery:openRecovery()
+            case .reveal:if let p=store.selected{NSWorkspace.shared.selectFile(nil,inFileViewerRootedAtPath:p)}
+            case .clone:store.showClone=true
+            case .newBranch:focusDiff=false;visibility = .all;createBranchOpen=true
+            }
+        }
+    }
+    private func jumpToHead(){
+        guard let head=store.snapshot?.head,!head.isEmpty else{return}
+        if let row=graphResult?.rows.first(where:{$0.id==head}){jumpGraph(to:row.id);inspectCommit(HistoryLine(row.commit,index:0))}
+    }
+    private func statusLabel(_ s:GitSnapshot)->some View {
+        let state=RemoteState(s)
+        let color:Color=state == .diverged || state == .detached ? .orange : state == .upToDate ? successColor:.secondary
+        let counts=s.upstream.isEmpty ? "" : " · ↑\(s.ahead) ↓\(s.behind)"
+        return Label(state.title+counts,systemImage:state.icon)
+            .font(.caption2.weight(.medium)).foregroundStyle(color).lineLimit(1)
+            .help("Comparaison avec la dernière référence distante connue : "+(s.upstream.isEmpty ? "aucune":s.upstream)+". Fetch actualise cette référence.")
+    }
+    private var pullHint:String{store.snapshot.flatMap{WorkspaceActions.pullUnavailableReason($0,rebase:true)} ?? "Récupérer les commits distants. Choisis avance rapide ou rebase."}
+    private var pushHint:String{store.snapshot.flatMap{WorkspaceActions.pushUnavailableReason($0)} ?? "Envoyer les commits de cette branche ; Git refuse les historiques divergents."}
+    private var gitActionsDisabled:Bool{store.busy || store.resolutionOpen || store.snapshot==nil}
     var header:some View {
-        HStack(spacing:12){
-            VStack(alignment:.leading,spacing:5){
-                HStack(spacing:7){Text(store.name).font(.system(size:22,weight:.semibold,design:.rounded)).lineLimit(1);if store.loading{ProgressView().controlSize(.small)}}
-                if let snap=store.snapshot{HStack(spacing:6){Image(systemName:"arrow.triangle.branch").foregroundStyle(accent);Text(snap.branch).font(.caption.monospaced()).lineLimit(1);if !snap.head.isEmpty{Text(String(snap.head.prefix(8))).font(.caption2.monospaced()).foregroundStyle(.secondary)};if !snap.upstream.isEmpty{Badge(title:"↑\(snap.ahead) ↓\(snap.behind)",color:accent)}}}
-            }.frame(minWidth:160,alignment:.leading)
-            Spacer(minLength:8)
-            Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.help("Actualiser l’état local ⌘R").disabled(store.busy || store.loading)
-            Button{store.fetch()}label:{Label("Fetch",systemImage:"arrow.down.circle")}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
-            Menu{Button("Pull (fast-forward)"){store.pull()};Button("Pull avec rebase"){store.pull(rebase:true)}}label:{Label("Pull",systemImage:"arrow.down.to.line")}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
-            Button{store.push()}label:{Label("Push",systemImage:"arrow.up.to.line")}.buttonStyle(.borderedProminent).disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
-            Menu{Button("Cloner un dépôt…"){store.showClone=true};Button("Initialiser un dépôt…"){store.chooseInitFolder()};Divider();Button("Push avec lease…"){store.push(force:true)};Divider();Button("Afficher dans Finder"){if let p=store.selected{NSWorkspace.shared.selectFile(nil,inFileViewerRootedAtPath:p)}}}label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).frame(width:33)
-        }.controlSize(.regular).padding(.horizontal,15).padding(.vertical,12).background(.bar)
+        HStack(spacing:10){
+            VStack(alignment:.leading,spacing:4){
+                HStack(spacing:6){Text(store.name).font(.system(size:20,weight:.semibold,design:.rounded)).lineLimit(1);if store.loading{ProgressView().controlSize(.small)}}
+                if let snap=store.snapshot{
+                    HStack(spacing:6){Image(systemName:"arrow.triangle.branch").foregroundStyle(accent);Text(snap.branch).font(.caption.monospaced()).lineLimit(1);if !snap.head.isEmpty{Text(String(snap.head.prefix(8))).font(.caption2.monospaced()).foregroundStyle(.secondary)}}
+                    statusLabel(snap)
+                }
+            }.frame(minWidth:140,alignment:.leading)
+            Spacer(minLength:4)
+            Button{quickOpen=true}label:{HStack(spacing:5){Image(systemName:"magnifyingglass");Text("⌘K").font(.caption.monospaced())}}.buttonStyle(.bordered).help("Actions rapides, dépôts et branches · ⌘K").keyboardShortcut("k",modifiers:.command).disabled(store.busy || store.resolutionOpen)
+            Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.help("Actualiser l’état local ⌘R (sans contacter le distant)").disabled(store.busy || store.loading)
+            Divider().frame(height:25)
+            Button{store.fetch()}label:{Label("Fetch",systemImage:"arrow.down.circle")}.disabled(gitActionsDisabled || store.snapshot?.remotes.isEmpty != false).help("Actualiser les références distantes, sans changer tes fichiers.")
+            Menu{
+                Button("Pull · avance rapide uniquement"){store.pull()}.disabled(store.snapshot.map{!WorkspaceActions.canPull($0,rebase:false)} ?? true)
+                Button("Pull avec rebase…"){store.pull(rebase:true)}.disabled(store.snapshot.map{!WorkspaceActions.canPull($0,rebase:true)} ?? true)
+            }label:{Label("Pull",systemImage:"arrow.down.to.line")}.disabled(gitActionsDisabled || !(store.snapshot.map{WorkspaceActions.canPull($0,rebase:true)} ?? false)).help(pullHint)
+            Button{store.push()}label:{Label(store.snapshot.map{RemoteState($0) == .unpublished} == true ? "Publier":"Push",systemImage:"arrow.up.to.line")}.buttonStyle(.borderedProminent).disabled(gitActionsDisabled || !(store.snapshot.map{WorkspaceActions.canPush($0)} ?? false)).help(pushHint)
+            Menu{
+                Button("Push forcé protégé (avec lease)…"){store.push(force:true)}.disabled(gitActionsDisabled || !(store.snapshot.map{WorkspaceActions.canLease($0)} ?? false))
+                Divider()
+                Button("Cloner un dépôt…"){store.showClone=true}
+                Button("Initialiser un dépôt…"){store.chooseInitFolder()}
+                Divider()
+                Button("Afficher dans Finder"){if let p=store.selected{NSWorkspace.shared.selectFile(nil,inFileViewerRootedAtPath:p)}}
+            }label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).frame(width:30).disabled(store.busy)
+        }.controlSize(.regular).padding(.horizontal,15).padding(.vertical,10).background(.bar)
     }
     func fileRow(_ f:GitFile, staged:Bool, stat:ReviewStat?)->some View {
         let raw=staged ? String(f.code.prefix(1)):String(f.code.suffix(1))
@@ -915,22 +1012,32 @@ struct WorkspaceView:View {
         }
     }
     @ViewBuilder func workingList(_ s:GitSnapshot)->some View {
-        let staged=s.files.filter(\.staged)
-        let generated=generatedGroup ? s.files.filter{$0.untracked && GeneratedArtifact.detect($0.path) != nil}:[]
-        let unstaged=s.files.filter{$0.unstaged && !$0.conflict && !generated.contains($0)}
-        let conflicts=s.files.filter(\.conflict)
+        let allStaged=s.files.filter(\.staged)
+        let visible=s.files.filter{f in workingFilter.isEmpty || f.path.localizedCaseInsensitiveContains(workingFilter) || f.oldPath?.localizedCaseInsensitiveContains(workingFilter)==true}
+        let staged=visible.filter(\.staged)
+        let generated=generatedGroup ? visible.filter{$0.untracked && GeneratedArtifact.detect($0.path) != nil}:[]
+        let unstaged=visible.filter{$0.unstaged && !$0.conflict && !generated.contains($0)}
+        let conflicts=visible.filter(\.conflict)
         let stagedStats=GitReview.parseStats(s.stagedNumstat)
         let workingStats=GitReview.parseStats(s.workingNumstat)
             VStack(alignment:.leading,spacing:0){
-                HStack{VStack(alignment:.leading,spacing:3){Text("Modifications locales").font(.headline);Text("\(s.files.count) fichier(s) · \(staged.count) indexé(s)").font(.caption).foregroundStyle(.secondary)};Spacer();Button{store.stageAll()}label:{Label("Tout indexer",systemImage:"plus.square.on.square").font(.caption.weight(.medium))}.buttonStyle(.borderless).disabled(s.files.isEmpty || store.busy || !conflicts.isEmpty)}.padding(11)
+                HStack{VStack(alignment:.leading,spacing:3){Text("Modifications locales").font(.headline);Text("\(s.files.count) fichier(s) · \(allStaged.count) indexé(s)").font(.caption).foregroundStyle(.secondary)};Spacer();Button{store.stageAll()}label:{Label("Tout indexer",systemImage:"plus.square.on.square").font(.caption.weight(.medium))}.buttonStyle(.borderless).disabled(s.files.isEmpty || store.busy || s.conflicts>0)}.padding(11)
+                if !s.files.isEmpty{
+                    HStack(spacing:7){
+                        Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
+                        TextField("Filtrer les fichiers…",text:$workingFilter).textFieldStyle(.plain).font(.caption)
+                        if !workingFilter.isEmpty{Text("\(visible.count)/\(s.files.count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary);Button{workingFilter=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
+                    }.padding(7).background(.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:7)).padding(.horizontal,11).padding(.bottom,8)
+                }
                 Divider()
                 if s.files.isEmpty {ContentUnavailableView("Aucune modification",systemImage:"checkmark.circle",description:Text("Votre arbre de travail est propre.")).frame(maxHeight:.infinity)}
+                else if visible.isEmpty{ContentUnavailableView.search(text:workingFilter).frame(maxHeight:.infinity)}
                 else{ScrollView{LazyVStack(alignment:.leading,spacing:12){if !conflicts.isEmpty{fileGroup("EN CONFLIT",files:conflicts,staged:false,color:.red)};if !unstaged.isEmpty{fileGroup("À AJOUTER AU COMMIT",files:unstaged,staged:false,color:.orange,stats:workingStats)};if !staged.isEmpty{fileGroup("PRÊTS POUR LE COMMIT",files:staged,staged:true,color:successColor,stats:stagedStats)};if !generated.isEmpty{VStack(alignment:.leading,spacing:4){fileGroup("GÉNÉRÉS AUTOMATIQUEMENT",files:generated,staged:false,color:.secondary);Text("Caches locaux · généralement à ignorer ou à mettre à la Corbeille.").font(.caption2).foregroundStyle(.secondary).padding(.horizontal,8)} }}.padding(7)}}
                 Divider()
-                VStack(alignment:.leading,spacing:9){HStack{Text("Commit").font(.headline);Spacer();Button{if let repo=store.selected{assistantRequest=CommitAssistantRequest(repo:repo)}}label:{Image(systemName:"sparkles")}.buttonStyle(.borderless).help("Proposer un message de commit avec l’IA").disabled(store.busy || staged.isEmpty || !s.operation.isEmpty || !conflicts.isEmpty);Badge(title:"\(staged.count) indexé(s)",color:successColor)}
+                VStack(alignment:.leading,spacing:9){HStack{Text("Commit").font(.headline);Spacer();Button{if let repo=store.selected{assistantRequest=CommitAssistantRequest(repo:repo)}}label:{Image(systemName:"sparkles")}.buttonStyle(.borderless).help("Proposer un message de commit avec l’IA").disabled(store.busy || allStaged.isEmpty || !s.operation.isEmpty || s.conflicts>0);Badge(title:"\(allStaged.count) indexé(s)",color:successColor)}
                     commitMessageFields
-                    Button{store.commit(CommitMessage(title:commitText,body:commitBody))}label:{HStack{Image(systemName:"checkmark.circle");Text("Créer le commit");Spacer();Text("\(staged.count) fichier(s)").font(.caption)}}.buttonStyle(.borderedProminent).controlSize(.large).disabled(store.busy || !CommitMessage(title:commitText,body:commitBody).isValid || staged.isEmpty || !s.operation.isEmpty || !conflicts.isEmpty)
-                    Text("Seuls les fichiers indexés seront inclus.").font(.caption2).foregroundStyle(.secondary)
+                    Button{store.commit(CommitMessage(title:commitText,body:commitBody))}label:{HStack{Image(systemName:"checkmark.circle");Text("Créer le commit");Spacer();Text("\(allStaged.count) fichier(s)").font(.caption)}}.buttonStyle(.borderedProminent).controlSize(.large).disabled(store.busy || !CommitMessage(title:commitText,body:commitBody).isValid || allStaged.isEmpty || !s.operation.isEmpty || s.conflicts>0)
+                    Text(workingFilter.isEmpty ? "Seuls les fichiers indexés seront inclus.":"Le filtre est visuel : tous les fichiers indexés seront inclus.").font(.caption2).foregroundStyle(.secondary)
                 }.padding(11).background(.bar)
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
@@ -987,7 +1094,7 @@ struct WorkspaceView:View {
     }
     func selectGraphMatch(_ delta:Int){
         let matches=graphMatches;guard !matches.isEmpty else{return}
-        graphCursor=(graphCursor+delta+matches.count)%matches.count
+        graphCursor=graphCursor<0 ? (delta<0 ? matches.count-1:0) : (graphCursor+delta+matches.count)%matches.count
         let row=matches[graphCursor];jumpGraph(to:row.id);inspectCommit(HistoryLine(row.commit,index:graphCursor))
     }
     func reloadGraph(){
@@ -1003,7 +1110,7 @@ struct WorkspaceView:View {
                 if let existing=selectedCommit,let row=graph.rows.first(where:{$0.id==existing}){selectedHistory=HistoryLine(row.commit,index:0)}
                 else if tab == .history,let row=graph.rows.first{inspectCommit(HistoryLine(row.commit,index:0))}
                 else{selectedHistory=nil;selectedCommit=nil;commitReview=nil}
-                if !graphSearch.isEmpty && tab == .history{graphCursor=0}
+                if !graphSearch.isEmpty && tab == .history{graphCursor = -1}
             case .failure(let e):graphError=e.localizedDescription
             }
         }
@@ -1042,14 +1149,15 @@ struct WorkspaceView:View {
                 HStack(spacing:10){
                     VStack(alignment:.leading,spacing:3){Text("Historique").font(.headline);Text("\(rows.count) commits\(graphResult?.hasMore == true ? " affichés" : "") · \(columns) voie\(columns>1 ? "s":"")").font(.caption).foregroundStyle(.secondary)}
                     Spacer(minLength:6)
+                    Button{jumpToHead()}label:{Label("HEAD",systemImage:"location").font(.caption)}.buttonStyle(.borderless).help("Aller au commit de la branche active").disabled(s.head.isEmpty)
                     Menu{Picker("Périmètre",selection:$graphAll){Text("Toutes les branches").tag(true);Text("Branche active").tag(false)}}label:{Label(graphAll ? "Toutes":"Active",systemImage:"line.3.horizontal.decrease")}.menuStyle(.borderlessButton).fixedSize()
                     Menu{Picker("Espacement des voies",selection:$graphLaneScale){Text("Compact").tag(0.75);Text("Normal").tag(1.0);Text("Large").tag(1.35)}}label:{Image(systemName:"slider.horizontal.3")}.menuStyle(.borderlessButton).frame(width:30).help("Espacement du graphe")
                     Button{reloadGraph()}label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.borderless).help("Actualiser le graphe")
                 }.padding(.horizontal,13).padding(.vertical,9)
                 HStack(spacing:8){
                     Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Rechercher un commit, une branche, un SHA…",text:$graphSearch).textFieldStyle(.plain)
-                    if !graphSearch.isEmpty{Text(matches.isEmpty ? "Aucun résultat":"\(graphCursor+1) / \(matches.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary);Button{selectGraphMatch(-1)}label:{Image(systemName:"chevron.up")}.buttonStyle(.borderless).disabled(matches.isEmpty);Button{selectGraphMatch(1)}label:{Image(systemName:"chevron.down")}.buttonStyle(.borderless).disabled(matches.isEmpty);Button{graphSearch=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
+                    TextField("Rechercher un commit, une branche, un SHA…",text:$graphSearch).textFieldStyle(.plain).focused($graphSearchFocus).onSubmit{selectGraphMatch(0)}
+                    if !graphSearch.isEmpty{Text(matches.isEmpty ? "Aucun résultat":graphCursor<0 ? "\(matches.count) résultat(s)":"\(graphCursor+1) / \(matches.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary);Button{selectGraphMatch(-1)}label:{Image(systemName:"chevron.up")}.buttonStyle(.borderless).disabled(matches.isEmpty);Button{selectGraphMatch(1)}label:{Image(systemName:"chevron.down")}.buttonStyle(.borderless).disabled(matches.isEmpty);Button{graphSearch=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
                 }.padding(7).background(.primary.opacity(0.06),in:RoundedRectangle(cornerRadius:7)).padding(.horizontal,12).padding(.bottom,8)
                 HStack(spacing:10){Text("GRAPHE").frame(width:graphWidth,alignment:.center);Text("COMMIT").frame(maxWidth:.infinity,alignment:.leading);if wide && graphShowAuthor{Text("AUTEUR").frame(width:100,alignment:.leading)};if graphShowDate{Text("DATE").frame(width:65,alignment:.leading)};if wide && graphShowSHA{Text("SHA").frame(width:76,alignment:.trailing)}}.font(.system(size:9,weight:.semibold)).tracking(0.55).foregroundStyle(.secondary).padding(.trailing,12).padding(.vertical,6).background(.primary.opacity(0.045))
                 Divider()
@@ -1058,7 +1166,7 @@ struct WorkspaceView:View {
                 else if rows.isEmpty{ContentUnavailableView("Aucun commit",systemImage:"point.topleft.down.to.point.bottomright.curvepath").frame(maxWidth:.infinity,maxHeight:.infinity)}
                 else{ScrollViewReader{proxy in ScrollView{
                     LazyVStack(alignment:.leading,spacing:0){
-                        Button{selectWorking()}label:{HStack(spacing:10){Image(systemName:s.dirty ? "circle.dashed":"checkmark.circle").foregroundStyle(s.dirty ? .orange:successColor).frame(width:graphWidth);VStack(alignment:.leading,spacing:3){Text(s.dirty ? "Modifications en cours":"Arbre de travail").font(.system(size:12,weight:.semibold));Text(s.dirty ? "\(s.files.count) fichier(s) · non commité":"Aucune modification locale").font(.caption2).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right").foregroundStyle(.secondary)}.padding(.trailing,12).frame(height:42).background(tab == .changes ? accent.opacity(0.13):Color.primary.opacity(0.035))}.buttonStyle(.plain).id("working-tree")
+                        Button{selectWorking()}label:{HStack(spacing:10){Image(systemName:s.dirty ? "circle.dashed":"checkmark.circle").foregroundStyle(s.dirty ? .orange:successColor).frame(width:graphWidth);VStack(alignment:.leading,spacing:3){Text(s.dirty ? "Modifications en cours":"Arbre de travail").font(.system(size:12,weight:.semibold));Text(s.dirty ? "\(s.files.count) fichier(s) · \(s.files.filter(\.staged).count) indexé(s)":"Aucune modification locale").font(.caption2).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right").foregroundStyle(.secondary)}.padding(.trailing,12).frame(height:42).background(tab == .changes ? accent.opacity(0.13):Color.primary.opacity(0.035))}.buttonStyle(.plain).id("working-tree")
                         ForEach(rows){row in graphCommitRow(row,width:graphWidth,step:step,matched:matches.contains(row.id),wide:wide).id(row.id)}
                         if graphResult?.hasMore==true{HStack{Spacer();Button(graphLoading ? "Chargement…":graphLimit>=5000 ? "Limite de 5 000 commits":"Afficher \(pageSize) commits de plus"){graphLimit=AsternodPreferences.nextPage(graphLimit,page:pageSize);reloadGraph()}.buttonStyle(.bordered).disabled(graphLoading || graphLimit>=5000);Spacer()}.padding(12)}
                     }
