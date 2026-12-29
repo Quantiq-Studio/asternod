@@ -43,6 +43,7 @@ struct AsternodSettings:View {
     @AppStorage("arborLocalRefresh") private var localRefresh=15
     @AppStorage("arborSummaryRefresh") private var summaryRefresh=60
     @AppStorage("arborEditor") private var editor="system"
+    @Environment(\.openWindow) private var openWindow
     @State private var resetConfirm=false
     @AppStorage("asternodSettingsTab") private var settingsTab="general"
     private let green=Color(red:0.19,green:0.47,blue:0.38)
@@ -82,6 +83,11 @@ struct AsternodSettings:View {
                 Toggle("Ouvrir le premier fichier lors d’une comparaison",isOn:$autoOpenReview)
                 Toggle("Regrouper les caches générés automatiquement",isOn:$generatedGroup)
                 Text("Les caches restent visibles, même lorsque ce regroupement est désactivé.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Configuration"){
+                Button{openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true);store.showOnboarding=true}label:{Label("Relancer l’assistant de configuration…",systemImage:"wand.and.stars")}
+                    .disabled(store.busy || store.resolutionOpen)
+                Text("Revoir Git, l’import des dépôts, les options IA et les raccourcis sans réinitialiser vos préférences.").font(.caption).foregroundStyle(.secondary)
             }
             Section("À propos"){
                 LabeledContent("Version",value:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "—")

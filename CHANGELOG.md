@@ -1,3 +1,8 @@
+# Asternod 0.9.9 — guided setup and optional offline AI
+
+- Fresh-install onboarding with Git detection/configuration, repository import/clone, optional AI provider and keyboard shortcut guidance. Existing installations are not interrupted; reopen the assistant from Settings or the Repository menu.
+- Optional Asternod-managed local inference: pinned Qwen2.5-Coder 1.5B Instruct Q4_K_M weights (Apache 2.0, ~1.12 GB), explicit guided engine installation and model download with disk-space and SHA-256 verification. Local llama.cpp processing, no cloud account or token; no automatic download and no background inference. The existing remote and Ollama providers remain available.
+
 # Asternod 0.9.8 — advanced Git tools and personalization
 
 - Visual interactive rebase: choose a base, reorder commits, pick/squash/fixup/drop, validate a pinned plan, create a recovery branch, and resolve or abort conflicts using the existing workflow. Linear histories only; no automatic push.

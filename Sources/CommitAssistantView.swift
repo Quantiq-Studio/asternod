@@ -55,6 +55,8 @@ struct CommitAISettings:View {
                     HostedCommitAISettings(provider:.openAI,model:$openAIModel).id(CommitAIProvider.openAI)
                 }else if provider == .claude{
                     HostedCommitAISettings(provider:.claude,model:$claudeModel).id(CommitAIProvider.claude)
+                }else if provider == .managedLocal{
+                    ManagedLocalAIView()
                 }else if provider == .ollama{
                     TextField("Nom du modèle installé",text:$ollamaModel,prompt:Text("ex. qwen3:8b"))
                     Text("Serveur 127.0.0.1:11434. Installez un modèle local et désactivez les fonctionnalités cloud d’Ollama si vous exigez un traitement entièrement local. Asternod ne télécharge aucun modèle.").font(.caption).foregroundStyle(.secondary)
@@ -118,8 +120,11 @@ struct CommitAssistantView:View {
     @State private var hasSuggestion=false
     @State private var error=""
     @State private var showDirective=true
+    @State private var generationTask:Task<Void,Never>?
+    @StateObject private var managedSetup=ManagedLocalSetup.shared
+    private var managedReady:Bool{managedSetup.enginePresent && managedSetup.filePresent && managedSetup.phase == .idle && !managedSetup.installingEngine}
     private var model:String{
-        switch provider{case .openAI:return openAIModel;case .claude:return claudeModel;case .ollama:return ollamaModel;case .off:return ""}
+        switch provider{case .managedLocal:return ManagedLocalModel.recommended.name;case .openAI:return openAIModel;case .claude:return claudeModel;case .ollama:return ollamaModel;case .off:return ""}
     }
     var body:some View {
         VStack(alignment:.leading,spacing:12){
@@ -129,10 +134,16 @@ struct CommitAssistantView:View {
                 payload(draft)
                 if hasSuggestion{suggestedMessage}
             }
+            if provider == .managedLocal && !managedReady{
+                Label("Installez le moteur et téléchargez le modèle dans Réglages → IA avant de générer un message.",systemImage:"info.circle").font(.caption).foregroundStyle(.secondary)
+            }
             if !error.isEmpty{Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)}
             Divider()
             actions
-        }.padding(18).frame(width:720,height:640).interactiveDismissDisabled(busy).task{
+        }.padding(18).frame(width:720,height:640).interactiveDismissDisabled(busy)
+            .onAppear{if provider == .managedLocal{managedSetup.refresh()}}
+            .onChange(of:provider){_,new in if new == .managedLocal{managedSetup.refresh()}}
+            .task{
             let repo=request.repo
             let result=await Task.detached(priority:.utility){Result{try CommitAIInput.load(repo)}}.value
             loading=false
@@ -159,7 +170,7 @@ struct CommitAssistantView:View {
     private func payload(_ draft:CommitAIInput)->some View {
         VStack(alignment:.leading,spacing:9){
             Toggle("Analyser le code modifié (diff indexé)",isOn:$includePatch).disabled(busy).onChange(of:includePatch){_,new in preview=draft.preview(includePatch:new,language:language,conventional:conventional);suggestion="";suggestionBody="";hasSuggestion=false}
-            Text("Le message sera généré à partir de tes changements indexés ci-dessous, sans description à saisir. Tu peux expurger le code confidentiel ou désactiver son inclusion avant l’envoi.").font(.caption).foregroundStyle(.secondary)
+            Text("Le message sera généré à partir de tes changements indexés ci-dessous, sans description à saisir. Tu peux expurger le code confidentiel ou désactiver son inclusion avant la génération.").font(.caption).foregroundStyle(.secondary)
             if !CommitAIInput.directive(directive).isEmpty{
                 DisclosureGroup("Consigne personnalisée appliquée",isExpanded:$showDirective){
                     ScrollView{
@@ -169,25 +180,26 @@ struct CommitAssistantView:View {
                 }.font(.caption).padding(7).background(.primary.opacity(0.04),in:RoundedRectangle(cornerRadius:6))
             }
             TextEditor(text:$preview).font(.system(.caption,design:.monospaced)).scrollContentBackground(.hidden).padding(7).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:7)).disabled(busy)
-            HStack{Text("Destination : "+(provider.endpoint.isEmpty ? "aucune":provider.endpoint)).font(.caption2).foregroundStyle(.secondary);Spacer();Text("\(preview.count) / 20 000 caractères").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)}
+            HStack{Text("Destination : "+(provider == .managedLocal ? "Ce Mac · hors connexion" : (provider.endpoint.isEmpty ? "aucune":provider.endpoint))).font(.caption2).foregroundStyle(.secondary);Spacer();Text("\(preview.count) / 20 000 caractères").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)}
         }
     }
     private var actions:some View{
         HStack{
-            if busy{ProgressView().controlSize(.small)}
+            if busy{ProgressView().controlSize(.small);if provider == .managedLocal, generationTask != nil{Button("Annuler la génération"){generationTask?.cancel()}}}
             Spacer()
             Button("Fermer"){dismiss()}.disabled(busy)
-            Button("Générer via "+provider.title){generate()}.disabled(loading || busy || draft==nil || provider == .off || model.isEmpty || preview.isEmpty || preview.count>CommitAIInput.maxCharacters)
+            Button("Générer via "+provider.title){generate()}.disabled(loading || busy || draft==nil || provider == .off || (provider == .managedLocal && !managedReady) || model.isEmpty || preview.isEmpty || preview.count>CommitAIInput.maxCharacters)
             Button("Utiliser le message"){accept()}.buttonStyle(.borderedProminent).disabled(busy || !hasSuggestion || !CommitMessage(title:suggestion,body:suggestionBody).isValid)
         }
     }
     private func generate(){
         let choice=provider,selectedModel=model,input=preview,custom=CommitAIInput.directive(directive)
-        busy=true;error=""
-        Task{
+        busy=true;error="";hasSuggestion=false
+        generationTask = Task{
             do{let message=try await CommitAI.generate(provider:choice,model:selectedModel,input:input,directive:custom);suggestion=message.title;suggestionBody=message.body;hasSuggestion=true}
+            catch is CancellationError{self.error="Génération annulée."}
             catch{self.error=error.localizedDescription}
-            busy=false
+            generationTask=nil;busy=false
         }
     }
     private func accept(){

@@ -68,6 +68,10 @@ Ouvrir la roue dentée ou ⌘,. Six onglets : Général, Apparence, Historique, 
 - Dépôts → menu … → Initialiser un dépôt : dossier nouveau ou existant non-Git ; refuse un dossier situé dans un dépôt existant.
 
 
+## Premier lancement
+
+Sur une installation fraîche, un assistant guide la configuration de Git, l’ajout ou le clonage de dépôts, le choix facultatif de l’IA et les raccourcis. Il peut être ignoré ou relancé depuis Réglages → Général ou le menu Dépôt sans réinitialiser les préférences. Les utilisateurs existants conservent leurs dépôts et réglages.
+
 ## Navigation et synchronisation
 
 ⌘K ouvre les actions rapides : recherchez un dépôt, une branche à comparer ou une commande Git. Les favoris et dépôts récemment ouverts sont mémorisés localement. Un brouillon de commit reste disponible pendant les changements de dépôt au sein de la session. Le bandeau Git décrit le dernier état distant connu (Fetch l’actualise), le filtre des modifications est uniquement visuel et le bouton HEAD retrouve le commit courant.
@@ -81,7 +85,7 @@ Ouvrir la roue dentée ou ⌘,. Six onglets : Général, Apparence, Historique, 
 
 ## Assistant de message de commit (optionnel)
 
-Réglages → IA : choisir OpenAI, Claude (API Anthropic, clé distincte dans le Trousseau macOS) ou un modèle Ollama installé sur le serveur local. Les API OpenAI et Anthropic sont distinctes des abonnements ChatGPT et Claude. Vous pouvez enregistrer une consigne personnalisée de nommage dans Réglages → IA (langue, conventions, préfixes, etc.). Elle complète le diff indexé et est visible dans l’aperçu avant chaque envoi. L’assistant est désactivé par défaut ; aucun abonnement Asternod, aucune requête en arrière-plan.
+Réglages → IA : choisir IA locale Asternod, OpenAI, Claude (API Anthropic, clé distincte dans le Trousseau macOS) ou un modèle Ollama installé sur le serveur local. Les API OpenAI et Anthropic sont distinctes des abonnements ChatGPT et Claude. Vous pouvez enregistrer une consigne personnalisée de nommage dans Réglages → IA (langue, conventions, préfixes, etc.). Elle complète le diff indexé et est visible dans l’aperçu avant chaque envoi. L’assistant est désactivé par défaut ; aucun abonnement Asternod, aucune requête en arrière-plan.
 
 Dans le panneau Commit, le bouton ✨ ouvre l’aperçu modifiable de la requête. Le diff réel des fichiers indexés sert par défaut à générer le titre et sa description facultative, sans description à saisir. Désactivez son inclusion pour ne transmettre que les noms/statistiques ; vérifiez et retirez les données confidentielles avant l’envoi. OpenAI reçoit la requête directement (stockage désactivé dans la demande, politique fournisseur applicable) ; Claude reçoit la requête directement via Anthropic et selon sa politique applicable ; Ollama reçoit la requête sur 127.0.0.1, choisissez un modèle local et désactivez le cloud si nécessaire. Le résultat est un titre et une description modifiables ; vous restez seul responsable de la validation du commit.
 
@@ -92,3 +96,7 @@ Récupération Git (⌘6) affiche les mouvements récents de HEAD, y compris les
 ## License
 
 MIT © 2026 Quantiq Studio. Git is a trademark of Software Freedom Conservancy, Inc.
+
+### IA locale Asternod (facultative)
+
+Le [modèle Qwen2.5-Coder 1.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF) (licence Apache 2.0, environ 1,12 Go) est un modèle tiers à poids ouverts, pas un modèle entraîné par Quantiq Studio. Dans Réglages → IA, installez explicitement le moteur llama.cpp via Homebrew si nécessaire puis téléchargez les poids vérifiés. Aucun téléchargement automatique. L’inférence s’effectue sur le Mac, sans compte API. Apple Silicon recommandé ; compatibilité Intel à vérifier.

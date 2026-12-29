@@ -307,12 +307,14 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
     @Published var refreshed:Date?
     @Published var scanning=false
     @Published var showClone=false
+    @Published var showOnboarding=false
     @Published var navigationRequest:WorkspaceNavigationRequest?
     @Published var summaries:[String:RepoSummary]=[:]
     private var summaryLoading=false
     private var revision=0
     private var initialized=false
     init(){
+        showOnboarding=OnboardingState.shouldPresentAutomatically()
         repositoryOrder=RepositoryOrder(favorites:UserDefaults.standard.stringArray(forKey:"favoriteRepos") ?? [],recent:UserDefaults.standard.stringArray(forKey:"recentRepos") ?? [])
         let saved=UserDefaults.standard.stringArray(forKey:"repos")
         repos=(saved ?? []).map{RepoEntry(path:$0)}
@@ -666,6 +668,7 @@ struct WorkspaceView:View {
         .sheet(item:$advancedPanel,onDismiss:{finishAdvancedPanel()}){request in
             advancedPanelView(request)
         }
+        .sheet(isPresented:$store.showOnboarding){AsternodOnboardingView(store:store,onFinish:{store.showOnboarding=false})}
         .sheet(isPresented:$store.showClone){CloneRepositoryView(store:store)}
         .sheet(item:$assistantRequest){request in
             CommitAssistantView(request:request,onAccept:{message in
@@ -942,7 +945,7 @@ struct WorkspaceView:View {
 
     private func handleNavigationRequest(_ request:WorkspaceNavigationRequest){
         store.navigationRequest=nil
-        guard !store.busy,!store.resolutionOpen,store.pending==nil,advancedPanel==nil,!quickOpen,assistantRequest==nil,timelineRequest==nil,!store.showClone,conflictRequest==nil else{return}
+        guard !store.busy,!store.resolutionOpen,store.pending==nil,advancedPanel==nil,!quickOpen,assistantRequest==nil,timelineRequest==nil,!store.showClone,!store.showOnboarding,conflictRequest==nil else{return}
         switch request.action{
         case .palette:quickOpen=true
         case .changes:if store.snapshot != nil{selectWorking()}
@@ -1377,6 +1380,7 @@ struct AsternodCommands:Commands{
     var body:some Commands{
         CommandMenu("Dépôt"){
             Button("Ouvrir Asternod"){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true)}
+            Button("Assistant de configuration…"){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true);store.showOnboarding=true}.disabled(store.busy || store.resolutionOpen)
             Divider()
             Button("Ajouter un dépôt…"){openWindow(id:"workspace");store.chooseFolder(scan:false)}.keyboardShortcut(shortcuts.binding(.addRepo).keyboardShortcut).disabled(store.busy)
             Button("Cloner un dépôt…"){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true);store.showClone=true}.keyboardShortcut(shortcuts.binding(.cloneRepo).keyboardShortcut).disabled(store.busy)

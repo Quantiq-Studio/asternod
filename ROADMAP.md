@@ -1,5 +1,8 @@
 # Asternod — direction produit et benchmark des clients Git
 
+## Mise à jour 0.9.9 — démarrage et IA hors connexion
+- Assistant de premier lancement, option de passer et revoir la configuration. IA locale facultative gérée par Asternod, moteur et modèle téléchargés uniquement sur action explicite.
+
 ## Mise à jour 0.9.8 — outils avancés et personnalisation
 - Rebase interactif linéaire et branche de secours, aperçu des stashes, comparaison arbitraire en lecture seule ; raccourcis personnalisables et Claude.
 - Restent à explorer : reword interactif, conservation des merges complexes, cherry-pick/revert, worktrees en création et vues de blame sans mutation implicite.
