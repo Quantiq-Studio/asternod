@@ -43,38 +43,38 @@ struct InteractiveRebaseView:View {
                 Image(systemName:"arrow.triangle.branch").font(.title2.weight(.semibold)).foregroundStyle(Color.accentColor)
             }
             VStack(alignment:.leading,spacing:4){
-                Text("Rebase interactif").font(.title2.weight(.semibold))
-                Text("Réorganisez les commits locaux avant de les rejouer sur une base précise.").font(.subheadline).foregroundStyle(.secondary)
+                Text(L10n.text("Rebase interactif", "Interactive rebase")).font(.title2.weight(.semibold))
+                Text(L10n.text("Réorganisez les commits locaux avant de les rejouer sur une base précise.", "Reorder local commits before replaying them on a specific base.")).font(.subheadline).foregroundStyle(.secondary)
                 HStack(spacing:6){
                     Label(snapshot.branch,systemImage:"arrow.triangle.branch").font(.caption.monospaced())
                     Text(String(snapshot.head.prefix(8))).font(.caption2.monospaced()).foregroundStyle(.secondary)
                 }
             }
             Spacer()
-            Button("Fermer"){dismiss()}.keyboardShortcut(.cancelAction)
+            Button(L10n.text("Fermer", "Close")){dismiss()}.keyboardShortcut(.cancelAction)
         }
         .padding(18)
     }
     private var baseBar:some View{
         VStack(alignment:.leading,spacing:8){
             HStack(spacing:10){
-                Text("Nouvelle base").font(.subheadline.weight(.semibold))
+                Text(L10n.text("Nouvelle base", "New base")).font(.subheadline.weight(.semibold))
                 Picker("Base",selection:$selectedBase){
-                    Text("Choisir une branche ou un commit…").tag("")
+                    Text(L10n.text("Choisir une branche ou un commit…", "Choose branch or commit…")).tag("")
                     ForEach(choices){choice in Text(choice.title).tag(choice.ref)}
                 }.labelsHidden().frame(minWidth:215)
-                Button{reload()}label:{Label("Charger",systemImage:"arrow.clockwise")}
+                Button{reload()}label:{Label(L10n.text("Charger", "Load"),systemImage:"arrow.clockwise")}
                     .disabled(selectedBase.isEmpty || loading)
                 Spacer()
                 if loading{ProgressView().controlSize(.small)}
             }
             HStack(spacing:8){
-                TextField("Ou SHA complet d’un commit",text:$manualBase).textFieldStyle(.roundedBorder).font(.caption.monospaced())
-                Button("Utiliser ce commit"){
+                TextField(L10n.text("Ou SHA complet d’un commit", "Or full commit SHA"),text:$manualBase).textFieldStyle(.roundedBorder).font(.caption.monospaced())
+                Button(L10n.text("Utiliser ce commit", "Use this commit")){
                     selectedBase=manualBase.trimmingCharacters(in:.whitespacesAndNewlines)
                 }.disabled(!GitSafety.isOID(manualBase.trimmingCharacters(in:.whitespacesAndNewlines)))
             }
-            Text("Seuls les commits de la branche actuelle absents de la base seront proposés. Une plage contenant des merges est refusée.")
+            Text(L10n.text("Seuls les commits de la branche actuelle absents de la base seront proposés. Une plage contenant des merges est refusée.", "Only commits on the current branch absent from the base are offered. Ranges containing merges are rejected."))
                 .font(.caption).foregroundStyle(.secondary)
         }.padding(.horizontal,18).padding(.bottom,12)
     }
@@ -102,7 +102,7 @@ struct InteractiveRebaseView:View {
         VStack(alignment:.leading,spacing:7){
             HStack(spacing:11){
                 Image(systemName:"line.3.horizontal").foregroundStyle(.secondary).font(.caption)
-                    .help("Glissez-déposez pour réordonner").draggable(entry.id)
+                    .help(L10n.text("Glissez-déposez pour réordonner", "Drag and drop to reorder")).draggable(entry.id)
                 ZStack{
                     Circle().fill(actionColor(entry.action).opacity(0.12)).frame(width:28,height:28)
                     Text(String(index+1)).font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(actionColor(entry.action))
@@ -118,9 +118,9 @@ struct InteractiveRebaseView:View {
                 }.labelsHidden().frame(width:176).help(entry.action.explanation)
                 VStack(spacing:2){
                     Button{move(entry,delta:-1)}label:{Image(systemName:"chevron.up").font(.caption)}.disabled(index==0)
-                        .help("Monter ce commit")
+                        .help(L10n.text("Monter ce commit", "Move commit up"))
                     Button{move(entry,delta:1)}label:{Image(systemName:"chevron.down").font(.caption)}.disabled(index==count-1)
-                        .help("Descendre ce commit")
+                        .help(L10n.text("Descendre ce commit", "Move commit down"))
                 }.buttonStyle(.borderless)
             }
             if entry.action != .pick {
@@ -136,16 +136,16 @@ struct InteractiveRebaseView:View {
     private func summary(_ plan:InteractiveRebasePlan)->some View {
         VStack(alignment:.leading,spacing:7){
             HStack{
-                Label("\(plan.entries.count) commits à rejouer",systemImage:"list.number").font(.subheadline.weight(.semibold))
+                Label(L10n.text("\(plan.entries.count) commits à rejouer", "\(plan.entries.count) commits to replay"),systemImage:"list.number").font(.subheadline.weight(.semibold))
                 Spacer()
-                Text("Base : "+String(plan.baseOID.prefix(8))).font(.caption.monospaced()).foregroundStyle(.secondary)
-                Button("Réinitialiser"){reset()}.font(.caption)
+                Text(L10n.text("Base : ", "Base: ")+String(plan.baseOID.prefix(8))).font(.caption.monospaced()).foregroundStyle(.secondary)
+                Button(L10n.text("Réinitialiser", "Reset")){reset()}.font(.caption)
             }
             HStack(spacing:10){
-                Label("\(plan.resultCount) conservé(s)",systemImage:"checkmark.circle").foregroundStyle(.secondary)
-                Label("\(plan.combinedCount) fusionné(s)",systemImage:"link").foregroundStyle(.blue)
-                Label("\(plan.removedCount) retiré(s)",systemImage:"minus.circle").foregroundStyle(plan.removedCount>0 ? Color.orange:Color.secondary)
-                if plan.isReordered{Label("Ordre modifié",systemImage:"arrow.up.arrow.down").foregroundStyle(.secondary)}
+                Label(L10n.text("\(plan.resultCount) conservé(s)", "\(plan.resultCount) retained"),systemImage:"checkmark.circle").foregroundStyle(.secondary)
+                Label(L10n.text("\(plan.combinedCount) fusionné(s)", "\(plan.combinedCount) combined"),systemImage:"link").foregroundStyle(.blue)
+                Label(L10n.text("\(plan.removedCount) retiré(s)", "\(plan.removedCount) removed"),systemImage:"minus.circle").foregroundStyle(plan.removedCount>0 ? Color.orange:Color.secondary)
+                if plan.isReordered{Label(L10n.text("Ordre modifié", "Order changed"),systemImage:"arrow.up.arrow.down").foregroundStyle(.secondary)}
             }.font(.caption)
         }.padding(.horizontal,18).padding(.vertical,9)
     }
@@ -160,11 +160,11 @@ struct InteractiveRebaseView:View {
     }
     private var safetyBar:some View{
         VStack(alignment:.leading,spacing:7){
-            Label("Une branche de secours asternod-backup/... sera créée avant toute réécriture.",systemImage:"shield.checkered")
+            Label(L10n.text("Une branche de secours asternod-backup/... sera créée avant toute réécriture.", "A backup branch asternod-backup/... will be created before rewriting history."),systemImage:"shield.checkered")
                 .font(.caption.weight(.medium))
-            Text("Les identifiants changent. Si des commits sont déjà publiés, coordonnez la mise à jour de la branche distante. Aucun push automatique.")
+            Text(L10n.text("Les identifiants changent. Si des commits sont déjà publiés, coordonnez la mise à jour de la branche distante. Aucun push automatique.", "Commit IDs change. If commits are already published, coordinate updating the remote branch. No automatic push."))
                 .font(.caption).foregroundStyle(.secondary)
-            Text("En cas de conflit, Asternod ouvre un rebase en pause : vous pourrez résoudre les conflits, continuer ou annuler.")
+            Text(L10n.text("En cas de conflit, Asternod ouvre un rebase en pause : vous pourrez résoudre les conflits, continuer ou annuler.", "If conflicts occur, Asternod opens a paused rebase: resolve conflicts, continue or abort."))
                 .font(.caption).foregroundStyle(.secondary)
             if let error=plan?.validationError{
                 Label(error,systemImage:"exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
@@ -175,10 +175,10 @@ struct InteractiveRebaseView:View {
     }
     private var footer:some View{
         HStack{
-            Text("De haut en bas : ordre de rejeu. Glissez ou utilisez les flèches.").font(.caption).foregroundStyle(.secondary)
+            Text(L10n.text("De haut en bas : ordre de rejeu. Glissez ou utilisez les flèches.", "Top to bottom: replay order. Drag or use arrows.")).font(.caption).foregroundStyle(.secondary)
             Spacer()
-            Button("Annuler"){dismiss()}
-            Button("Vérifier et démarrer…"){
+            Button(L10n.text("Annuler", "Cancel")){dismiss()}
+            Button(L10n.text("Vérifier et démarrer…", "Review and start…")){
                 guard let plan,plan.validationError==nil else{return}
                 onStart(plan)
                 dismiss()
@@ -194,9 +194,9 @@ struct InteractiveRebaseView:View {
                 summary(plan)
                 commits(plan)
             }else if loading{
-                ProgressView("Lecture de la plage de commits…").frame(maxWidth:.infinity,maxHeight:.infinity)
+                ProgressView(L10n.text("Lecture de la plage de commits…", "Reading commit range…")).frame(maxWidth:.infinity,maxHeight:.infinity)
             }else{
-                ContentUnavailableView(error.isEmpty ? "Choisir une base":"Plan indisponible",systemImage:error.isEmpty ? "point.topleft.down.to.point.bottomright.curvepath":"exclamationmark.triangle",description:Text(error.isEmpty ? "Sélectionnez une branche ou ouvrez le plan depuis un commit plus ancien dans le graphe.":error))
+                ContentUnavailableView(error.isEmpty ? L10n.text("Choisir une base", "Choose base"):"Plan indisponible",systemImage:error.isEmpty ? "point.topleft.down.to.point.bottomright.curvepath":"exclamationmark.triangle",description:Text(error.isEmpty ? L10n.text("Sélectionnez une branche ou ouvrez le plan depuis un commit plus ancien dans le graphe.", "Choose a branch or open a plan from an older commit in the graph."):error))
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
             }
             Divider()

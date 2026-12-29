@@ -23,12 +23,12 @@ enum GitSafety {
     static func applyStash(_ repo:String,action:StashAction)throws->GitOutput {
         let stash=action.stash
         guard isOID(stash.oid),stashMatches(repo,stash) else{
-            throw GitFailure(message:"La liste des stashes a changé depuis votre sélection. Actualisez et sélectionnez à nouveau le bon stash.")
+            throw GitFailure(message:L10n.text("La liste des stashes a changé depuis votre sélection. Actualisez et sélectionnez à nouveau le bon stash.", "The stash list changed since selection. Refresh and select the correct stash again."))
         }
         let result=Git.run(repo,["stash","apply",stash.oid])
         guard result.ok,action.pop else{return result}
         guard stashMatches(repo,stash) else{
-            return GitOutput(status:0,text:result.text+"\nStash appliqué, mais conservé : sa position a changé. Vérifiez la liste avant de le retirer.")
+            return GitOutput(status:0,text:result.text+L10n.text("\nStash appliqué, mais conservé : sa position a changé. Vérifiez la liste avant de le retirer.", "\nStash applied but retained: its position changed. Review the list before dropping it."))
         }
         let drop=Git.run(repo,["stash","drop",stash.ref])
         return GitOutput(status:drop.status,text:result.text+"\n"+drop.text)

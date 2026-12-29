@@ -31,26 +31,26 @@ struct ShortcutSettingsView:View {
     var body:some View {
         Form{
             Section{
-                Text("Adaptez les raccourcis à votre façon de travailler. Les changements s’appliquent immédiatement. Une combinaison déjà prise est refusée pour éviter les conflits.")
+                Text(L10n.text("Adaptez les raccourcis à votre façon de travailler. Les changements s’appliquent immédiatement. Une combinaison déjà prise est refusée pour éviter les conflits.", "Customize shortcuts to suit your workflow. Changes apply immediately. Existing bindings are rejected to prevent conflicts."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Navigation"){
                 ForEach(Array(ShortcutAction.allCases.prefix(8))){row($0)}
             }
-            Section("Dépôts et Git"){
+            Section(L10n.text("Dépôts et Git", "Repositories and Git")){
                 ForEach(Array(ShortcutAction.allCases.suffix(3))){row($0)}
             }
-            Section("Raccourcis système et contextuels"){
-                fixed("Réglages","⌘,")
-                fixed("Quitter Asternod","⌘Q")
-                fixed("Fermer une fenêtre","⌘W")
-                fixed("Fermer ou annuler un dialogue","Échap")
-                fixed("Naviguer dans les actions rapides","↑ ↓")
-                fixed("Ouvrir l’action sélectionnée","↵")
-                Text("Ces raccourcis suivent les conventions macOS ou sont propres au dialogue actif. Ils restent fixes.").font(.caption).foregroundStyle(.secondary)
+            Section(L10n.text("Raccourcis système et contextuels", "System and contextual shortcuts")){
+                fixed(L10n.text("Réglages", "Settings"),"⌘,")
+                fixed(L10n.text("Quitter Asternod", "Quit Asternod"),"⌘Q")
+                fixed(L10n.text("Fermer une fenêtre", "Close a window"),"⌘W")
+                fixed(L10n.text("Fermer ou annuler un dialogue", "Close or cancel a dialog"),L10n.text("Échap", "Esc"))
+                fixed(L10n.text("Naviguer dans les actions rapides", "Navigate quick actions"),"↑ ↓")
+                fixed(L10n.text("Ouvrir l’action sélectionnée", "Open selected action"),"↵")
+                Text(L10n.text("Ces raccourcis suivent les conventions macOS ou sont propres au dialogue actif. Ils restent fixes.", "These shortcuts follow macOS conventions or belong to the active dialog. They remain fixed.")).font(.caption).foregroundStyle(.secondary)
             }
             Section{
-                Button("Rétablir les raccourcis par défaut"){raw=""}
+                Button(L10n.text("Rétablir les raccourcis par défaut", "Restore default shortcuts")){raw=""}
                     .disabled(raw.isEmpty)
             }
         }.formStyle(.grouped)
@@ -64,8 +64,8 @@ struct ShortcutSettingsView:View {
             }
             Spacer(minLength:12)
             ShortcutKeycap(label:configuration.binding(action).label)
-            if !configuration.binding(action).enabled{Text("Désactivé").font(.caption).foregroundStyle(.secondary)}
-            Button("Modifier"){proposed=configuration.binding(action);selected=action}.buttonStyle(.borderless)
+            if !configuration.binding(action).enabled{Text(L10n.text("Désactivé", "Disabled")).font(.caption).foregroundStyle(.secondary)}
+            Button(L10n.text("Modifier", "Edit")){proposed=configuration.binding(action);selected=action}.buttonStyle(.borderless)
         }.padding(.vertical,3)
     }
     private func fixed(_ title:String,_ keys:String)->some View{
@@ -79,21 +79,21 @@ struct ShortcutSettingsView:View {
             }
             Toggle("Activer ce raccourci",isOn:$proposed.enabled)
             HStack{
-                Picker("Modificateurs",selection:$proposed.modifier){
+                Picker(L10n.text("Modificateurs", "Modifiers"),selection:$proposed.modifier){
                     ForEach(ShortcutModifier.allCases){m in Text(m.label).tag(m)}
                 }.frame(maxWidth:200)
-                Picker("Touche",selection:$proposed.key){
+                Picker(L10n.text("Touche", "Key"),selection:$proposed.key){
                     ForEach(ShortcutConfiguration.allowedKeys,id:\.self){k in Text(k.uppercased()).tag(k)}
                 }.frame(maxWidth:140)
             }.disabled(!proposed.enabled)
-            HStack{Text("Aperçu").font(.caption).foregroundStyle(.secondary);Spacer();ShortcutKeycap(label:proposed.label)}
+            HStack{Text(L10n.text("Aperçu", "Preview")).font(.caption).foregroundStyle(.secondary);Spacer();ShortcutKeycap(label:proposed.label)}
             if let error=configuration.validationError(proposed,for:action){Label(error,systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange)}
             Divider()
             HStack{
-                Button("Par défaut"){proposed=action.defaultBinding}.buttonStyle(.borderless)
+                Button(L10n.text("Par défaut", "Default")){proposed=action.defaultBinding}.buttonStyle(.borderless)
                 Spacer()
-                Button("Annuler"){selected=nil}
-                Button("Enregistrer"){
+                Button(L10n.text("Annuler", "Cancel")){selected=nil}
+                Button(L10n.text("Enregistrer", "Save")){
                     var updated=configuration
                     if (try? updated.set(proposed,for:action)) != nil{raw=updated.raw;selected=nil}
                 }.buttonStyle(.borderedProminent).disabled(configuration.validationError(proposed,for:action) != nil)

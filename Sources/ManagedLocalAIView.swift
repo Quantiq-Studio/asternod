@@ -31,8 +31,8 @@ import AppKit
                     }
                 }
                 try await downloader.start()
-                notice = "Modèle installé et vérifié."
-            } catch is CancellationError { notice = "Téléchargement annulé." }
+                notice = L10n.text("Modèle installé et vérifié.", "Model installed and verified.")
+            } catch is CancellationError { notice = L10n.text("Téléchargement annulé.", "Download cancelled.") }
             catch { notice = error.localizedDescription }
             task = nil; phase = .idle; refresh()
         }
@@ -42,14 +42,14 @@ import AppKit
         guard !installingEngine, !enginePresent, brewPresent else { return }
         installingEngine = true; notice = ""
         Task {
-            do { try await LocalCompletionConfiguration.installEngine(); notice = "Moteur installé." }
+            do { try await LocalCompletionConfiguration.installEngine(); notice = L10n.text("Moteur installé.", "Engine installed.") }
             catch { notice = error.localizedDescription }
             installingEngine = false; refresh()
         }
     }
     func remove() {
         guard task == nil else { return }
-        do { try ManagedModelStore.standard().remove(); notice = "Modèle supprimé." }
+        do { try ManagedModelStore.standard().remove(); notice = L10n.text("Modèle supprimé.", "Model removed.") }
         catch { notice = error.localizedDescription }
         refresh()
     }
@@ -61,59 +61,59 @@ struct ManagedLocalAIView: View {
     private let model = ManagedLocalModel.recommended
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Sans compte, sans clé API", systemImage: "lock.shield").font(.subheadline.weight(.semibold))
-            Text("Une fois installé, l’assistant analyse les changements directement sur ce Mac, même hors connexion. Aucun service en arrière-plan ni envoi du code vers un service externe.").font(.caption).foregroundStyle(.secondary)
+            Label(L10n.text("Sans compte, sans clé API", "No account, no API key"), systemImage: "lock.shield").font(.subheadline.weight(.semibold))
+            Text(L10n.text("Une fois installé, l’assistant analyse les changements directement sur ce Mac, même hors connexion. Aucun service en arrière-plan ni envoi du code vers un service externe.", "Once installed, the assistant analyzes changes directly on this Mac, even offline. No background service or code sent to an external service.")).font(.caption).foregroundStyle(.secondary)
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.name).fontWeight(.medium)
-                    Text("1,12 Go à télécharger • Apache 2.0").font(.caption).foregroundStyle(.secondary)
-                    Link("Modèle officiel Qwen", destination: ManagedLocalModel.source).font(.caption)
+                    Text(L10n.text("1,12 Go à télécharger • Apache 2.0", "1.12 GB download • Apache 2.0")).font(.caption).foregroundStyle(.secondary)
+                    Link(L10n.text("Modèle officiel Qwen", "Official Qwen model"), destination: ManagedLocalModel.source).font(.caption)
                     Text("~/Library/Application Support/Asternod/Models").font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Spacer()
-                if setup.filePresent { Label("Présent", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption) }
-                else { Text("Non installé").font(.caption).foregroundStyle(.secondary) }
+                if setup.filePresent { Label(L10n.text("Présent", "Present"), systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption) }
+                else { Text(L10n.text("Non installé", "Not installed")).font(.caption).foregroundStyle(.secondary) }
             }
             switch setup.phase {
             case .idle:
                 HStack {
-                    Button(setup.filePresent ? "Réinstaller" : "Télécharger le modèle") { setup.download() }
-                    if setup.filePresent { Button("Supprimer le modèle", role: .destructive) { confirmRemove = true } }
+                    Button(setup.filePresent ? L10n.text("Réinstaller", "Reinstall") : L10n.text("Télécharger le modèle", "Download model")) { setup.download() }
+                    if setup.filePresent { Button(L10n.text("Supprimer le modèle", "Delete model"), role: .destructive) { confirmRemove = true } }
                 }
             case .downloading(let progress):
-                ProgressView(value: progress) { Text("Téléchargement : \(Int(progress * 100)) %") }
-                Button("Annuler") { setup.cancel() }
+                ProgressView(value: progress) { Text(L10n.text("Téléchargement : \(Int(progress * 100)) %", "Download: \(Int(progress * 100)) %")) }
+                Button(L10n.text("Annuler", "Cancel")) { setup.cancel() }
             case .verifying:
-                ProgressView("Vérification SHA-256…")
-                Button("Annuler") { setup.cancel() }
+                ProgressView(L10n.text("Vérification SHA-256…", "Verifying SHA-256…"))
+                Button(L10n.text("Annuler", "Cancel")) { setup.cancel() }
             }
             Divider()
             HStack {
-                Label("Moteur llama.cpp", systemImage: setup.enginePresent ? "checkmark.circle.fill" : "exclamationmark.circle").foregroundStyle(setup.enginePresent ? Color.green : Color.secondary)
+                Label(L10n.text("Moteur llama.cpp", "llama.cpp engine"), systemImage: setup.enginePresent ? "checkmark.circle.fill" : "exclamationmark.circle").foregroundStyle(setup.enginePresent ? Color.green : Color.secondary)
                 Spacer()
-                Button("Actualiser") { setup.refresh() }.buttonStyle(.borderless)
+                Button(L10n.text("Actualiser", "Refresh")) { setup.refresh() }.buttonStyle(.borderless)
             }
             if !setup.enginePresent {
-                Text("Installez le moteur une seule fois avec Homebrew. Cette opération est distincte du téléchargement du modèle.").font(.caption).foregroundStyle(.secondary)
-                if setup.installingEngine { ProgressView("Installation du moteur avec Homebrew…") }
-                else if setup.brewPresent { Button("Installer le moteur avec Homebrew…") { confirmEngine = true } }
-                else { Text("Homebrew n’a pas été détecté.").font(.caption).foregroundStyle(.secondary) }
+                Text(L10n.text("Installez le moteur une seule fois avec Homebrew. Cette opération est distincte du téléchargement du modèle.", "Install the engine once with Homebrew. This is separate from model download.")).font(.caption).foregroundStyle(.secondary)
+                if setup.installingEngine { ProgressView(L10n.text("Installation du moteur avec Homebrew…", "Installing engine with Homebrew…")) }
+                else if setup.brewPresent { Button(L10n.text("Installer le moteur avec Homebrew…", "Install engine with Homebrew…")) { confirmEngine = true } }
+                else { Text(L10n.text("Homebrew n’a pas été détecté.", "Homebrew not detected.")).font(.caption).foregroundStyle(.secondary) }
                 HStack {
                     Text("brew install llama.cpp").font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                    Button("Copier") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString("brew install llama.cpp", forType: .string) }.buttonStyle(.borderless)
+                    Button(L10n.text("Copier", "Copy")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString("brew install llama.cpp", forType: .string) }.buttonStyle(.borderless)
                 }
-                Link("Installation et compatibilité Homebrew", destination: ManagedLocalModel.brew).font(.caption)
+                Link(L10n.text("Installation et compatibilité Homebrew", "Homebrew installation and compatibility"), destination: ManagedLocalModel.brew).font(.caption)
             }
-            Text("Apple Silicon : recommandé, 8 Go de RAM ou plus de préférence. Mac Intel : disponibilité du moteur et performances à vérifier. Le fichier est contrôlé à chaque génération, sans téléchargement automatique.").font(.caption).foregroundStyle(.secondary)
+            Text(L10n.text("Apple Silicon : recommandé, 8 Go de RAM ou plus de préférence. Mac Intel : disponibilité du moteur et performances à vérifier. Le fichier est contrôlé à chaque génération, sans téléchargement automatique.", "Apple Silicon recommended, preferably 8 GB RAM or more. Intel Mac: engine availability and performance may vary. File checked for each generation; no automatic download.")).font(.caption).foregroundStyle(.secondary)
             if !setup.notice.isEmpty { Text(setup.notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
         }.onAppear { setup.refresh() }
-        .alert("Installer le moteur llama.cpp ?", isPresented: $confirmEngine) {
-            Button("Installer") { setup.installEngine() }
-            Button("Annuler", role: .cancel) {}
-        } message: { Text("Homebrew téléchargera llama.cpp et ses dépendances. Aucun modèle n’est téléchargé, aucun mot de passe n’est demandé et aucun service n’est démarré par Asternod.") }
-        .confirmationDialog("Supprimer le modèle ?", isPresented: $confirmRemove) {
-            Button("Supprimer (1,12 Go)", role: .destructive) { setup.remove() }
-            Button("Annuler", role: .cancel) {}
-        } message: { Text("Vous pourrez le télécharger de nouveau. Aucun dépôt ou réglage Git n’est modifié.") }
+        .alert(L10n.text("Installer le moteur llama.cpp ?", "Install llama.cpp engine?"), isPresented: $confirmEngine) {
+            Button(L10n.text("Installer", "Install")) { setup.installEngine() }
+            Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
+        } message: { Text(L10n.text("Homebrew téléchargera llama.cpp et ses dépendances. Aucun modèle n’est téléchargé, aucun mot de passe n’est demandé et aucun service n’est démarré par Asternod.", "Homebrew will download llama.cpp and dependencies. Asternod downloads no model, requests no password and starts no service.")) }
+        .confirmationDialog(L10n.text("Supprimer le modèle ?", "Delete model?"), isPresented: $confirmRemove) {
+            Button(L10n.text("Supprimer (1,12 Go)", "Delete (1.12 GB)"), role: .destructive) { setup.remove() }
+            Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
+        } message: { Text(L10n.text("Vous pourrez le télécharger de nouveau. Aucun dépôt ou réglage Git n’est modifié.", "You can download it again. No repository or Git setting is modified.")) }
     }
 }

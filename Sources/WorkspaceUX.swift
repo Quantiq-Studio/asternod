@@ -15,14 +15,14 @@ enum RemoteState:String,Equatable,Sendable {
     }
     var title:String{
         switch self{
-        case .detached:return "HEAD détachée"
-        case .unborn:return "Premier commit requis"
-        case .localOnly:return "Dépôt local"
-        case .unpublished:return "Branche non suivie"
-        case .upToDate:return "Commits à jour · état connu"
-        case .ahead:return "Commits à envoyer"
-        case .behind:return "Commits à récupérer"
-        case .diverged:return "Historique divergent"
+        case .detached:return L10n.text("HEAD détachée", "Detached HEAD")
+        case .unborn:return L10n.text("Premier commit requis", "First commit required")
+        case .localOnly:return L10n.text("Dépôt local", "Local repository")
+        case .unpublished:return L10n.text("Branche non suivie", "Untracked branch")
+        case .upToDate:return L10n.text("Commits à jour · état connu", "Commits up to date · last known state")
+        case .ahead:return L10n.text("Commits à envoyer", "Commits to push")
+        case .behind:return L10n.text("Commits à récupérer", "Commits to pull")
+        case .diverged:return L10n.text("Historique divergent", "Divergent history")
         }
     }
     var icon:String{
@@ -39,21 +39,23 @@ enum RemoteState:String,Equatable,Sendable {
     }
 }
 enum WorkspaceActions{
+    /// Clear the draft from a successful Git operation, not a localized status message.
+    static func didFinishCommit(args:[String],status:Int32)->Bool{status==0 && args.first=="commit"}
     static func pullUnavailableReason(_ s:GitSnapshot,rebase:Bool)->String?{
-        if !s.operation.isEmpty || s.conflicts>0{return "Termine ou annule l’opération Git en cours."}
-        if s.branch=="HEAD détachée" || s.head.isEmpty{return "Sélectionne une branche avec au moins un commit."}
-        if s.upstream.isEmpty{return "Aucune branche distante suivie."}
-        if s.dirty{return "Fais un commit ou un stash des modifications locales."}
-        if !rebase && RemoteState(s) == .diverged{return "Historiques divergents : utilise un rebase explicite ou une fusion."}
+        if !s.operation.isEmpty || s.conflicts>0{return L10n.text("Termine ou annule l’opération Git en cours.", "Finish or abort the current Git operation.")}
+        if s.branch=="HEAD détachée" || s.head.isEmpty{return L10n.text("Sélectionne une branche avec au moins un commit.", "Select a branch with at least one commit.")}
+        if s.upstream.isEmpty{return L10n.text("Aucune branche distante suivie.", "No tracked remote branch.")}
+        if s.dirty{return L10n.text("Fais un commit ou un stash des modifications locales.", "Commit or stash local changes first.")}
+        if !rebase && RemoteState(s) == .diverged{return L10n.text("Historiques divergents : utilise un rebase explicite ou une fusion.", "Divergent histories: use an explicit rebase or merge.")}
         return nil
     }
     static func canPull(_ s:GitSnapshot,rebase:Bool)->Bool{pullUnavailableReason(s,rebase:rebase)==nil}
     static func pushUnavailableReason(_ s:GitSnapshot)->String?{
-        if !s.operation.isEmpty || s.conflicts>0{return "Termine ou annule l’opération Git en cours."}
-        if s.head.isEmpty{return "Crée d’abord un commit."}
-        if s.branch=="HEAD détachée"{return "Sélectionne une branche locale."}
-        if s.remotes.isEmpty{return "Aucun dépôt distant configuré."}
-        guard let (remote,_)=try? s.pushDestination(),s.remotes.contains(remote) else{return "Configure la destination de cette branche."}
+        if !s.operation.isEmpty || s.conflicts>0{return L10n.text("Termine ou annule l’opération Git en cours.", "Finish or abort the current Git operation.")}
+        if s.head.isEmpty{return L10n.text("Crée d’abord un commit.", "Create a commit first.")}
+        if s.branch=="HEAD détachée"{return L10n.text("Sélectionne une branche locale.", "Select a local branch.")}
+        if s.remotes.isEmpty{return L10n.text("Aucun dépôt distant configuré.", "No remote configured.")}
+        guard let (remote,_)=try? s.pushDestination(),s.remotes.contains(remote) else{return L10n.text("Configure la destination de cette branche.", "Configure the destination for this branch.")}
         return nil
     }
     static func canPush(_ s:GitSnapshot)->Bool{pushUnavailableReason(s)==nil}

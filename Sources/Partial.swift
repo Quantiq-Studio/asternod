@@ -4,7 +4,7 @@ enum PartialAction:String,Sendable {
     case stage,unstage,discard
     var reversed:Bool{self != .stage}
     var indexOnly:Bool{self != .discard}
-    var title:String{switch self{case .stage:return "Indexer la sélection";case .unstage:return "Désindexer la sélection";case .discard:return "Écarter la sélection"}}
+    var title:String{switch self{case .stage:return L10n.text("Indexer la sélection", "Stage selection");case .unstage:return L10n.text("Désindexer la sélection", "Unstage selection");case .discard:return L10n.text("Écarter la sélection", "Discard selection")}}
 }
 struct PatchLine:Identifiable,Hashable,Sendable {
     enum Kind:Character,Sendable{case context=" ",added="+",removed="-"}
@@ -19,11 +19,11 @@ struct PartialPatch:Sendable {
     let header:[String];let hunks:[PatchHunk]
     var selectable:Set<Int>{hunks.reduce(into:Set<Int>()){$0.formUnion($1.selectable)}}
     static func parse(_ raw:String)throws->PartialPatch{
-        guard !raw.contains("\u{FFFD}"),!raw.contains("\\ No newline at end of file"),!raw.contains("… aperçu tronqué") else{throw GitFailure(message:"Diff non pris en charge en sélection partielle (encodage, fin de ligne ou aperçu tronqué).")}
+        guard !raw.contains("\u{FFFD}"),!raw.contains("\\ No newline at end of file"),!raw.contains("… aperçu tronqué"),!raw.contains("… truncated preview") else{throw GitFailure(message:L10n.text("Diff non pris en charge en sélection partielle (encodage, fin de ligne ou aperçu tronqué).", "Diff unsupported for partial selection (encoding, line ending or truncated preview)."))}
         let rx=try NSRegularExpression(pattern:"^@@ -([0-9]+)(?:,([0-9]+))? \\+([0-9]+)(?:,([0-9]+))? @@(.*)$")
         var lines=raw.components(separatedBy:"\n");if lines.last==""{lines.removeLast()}
-        guard lines.filter({$0.hasPrefix("diff --git ")}).count==1,!lines.contains(where:{$0.hasPrefix("new file mode ") || $0.hasPrefix("deleted file mode ") || $0.hasPrefix("old mode ") || $0.hasPrefix("new mode ") || $0.hasPrefix("rename from ") || $0.hasPrefix("copy from ") || $0.hasPrefix("Binary files ") || $0.hasPrefix("GIT binary patch")}) else{throw GitFailure(message:"Sélection partielle réservée aux modifications de fichiers texte suivis, sans changement de type ou renommage.")}
-        guard let diffHeader=lines.first(where:{$0.hasPrefix("diff --git ")}),let minus=lines.first(where:{$0.hasPrefix("--- ")}),let plus=lines.first(where:{$0.hasPrefix("+++ ")}),!minus.contains("/dev/null"),!plus.contains("/dev/null") else{throw GitFailure(message:"Pas de diff texte exploitable.")}
+        guard lines.filter({$0.hasPrefix("diff --git ")}).count==1,!lines.contains(where:{$0.hasPrefix("new file mode ") || $0.hasPrefix("deleted file mode ") || $0.hasPrefix("old mode ") || $0.hasPrefix("new mode ") || $0.hasPrefix("rename from ") || $0.hasPrefix("copy from ") || $0.hasPrefix("Binary files ") || $0.hasPrefix("GIT binary patch")}) else{throw GitFailure(message:L10n.text("Sélection partielle réservée aux modifications de fichiers texte suivis, sans changement de type ou renommage.", "Partial selection is limited to tracked text-file changes without type changes or renames."))}
+        guard let diffHeader=lines.first(where:{$0.hasPrefix("diff --git ")}),let minus=lines.first(where:{$0.hasPrefix("--- ")}),let plus=lines.first(where:{$0.hasPrefix("+++ ")}),!minus.contains("/dev/null"),!plus.contains("/dev/null") else{throw GitFailure(message:L10n.text("Pas de diff texte exploitable.", "No usable text diff."))}
         var hunks:[PatchHunk]=[],i=0
         while i<lines.count{
             if !lines[i].hasPrefix("@@"){i+=1;continue}
@@ -38,15 +38,15 @@ struct PartialPatch:Sendable {
                 body.append(PatchLine(id:i,kind:kind,text:String(l.dropFirst()),old:old,new:new))
                 if old != nil{a+=1};if new != nil{b+=1};i+=1
             }
-            guard a-os==oc,b-ns==nc else{throw GitFailure(message:"Diff incomplet : la sélection partielle a été bloquée.")}
+            guard a-os==oc,b-ns==nc else{throw GitFailure(message:L10n.text("Diff incomplet : la sélection partielle a été bloquée.", "Incomplete diff: partial selection blocked."))}
             hunks.append(PatchHunk(id:headID,oldStart:os,newStart:ns,oldCount:oc,newCount:nc,title:h,lines:body))
         }
-        guard !hunks.isEmpty else{throw GitFailure(message:"Aucun bloc de changements textuels.")}
+        guard !hunks.isEmpty else{throw GitFailure(message:L10n.text("Aucun bloc de changements textuels.", "No textual change blocks."))}
         return PartialPatch(header:[diffHeader,minus,plus],hunks:hunks)
     }
     func make(selection:Set<Int>,reverse:Bool)throws->String{
         let selected=selection.intersection(selectable)
-        guard !selected.isEmpty,selected.count==selection.count else{throw GitFailure(message:"Sélection vide ou périmée.")}
+        guard !selected.isEmpty,selected.count==selection.count else{throw GitFailure(message:L10n.text("Sélection vide ou périmée.", "Selection empty or outdated."))}
         var result=header,offset=0
         for h in hunks where !h.selectable.isDisjoint(with:selected){
             let rows:[PatchLine]
@@ -82,7 +82,7 @@ struct PartialPatch:Sendable {
             result.append(contentsOf:body)
             offset+=nc-oc
         }
-        guard result.count>header.count else{throw GitFailure(message:"Aucun changement sélectionné.")}
+        guard result.count>header.count else{throw GitFailure(message:L10n.text("Aucun changement sélectionné.", "No changes selected."))}
         return result.joined(separator:"\n")+"\n"
     }
 }
@@ -98,7 +98,7 @@ enum GitPartial {
     }
     static func apply(_ repo:String,request:PartialRequest)throws->GitOutput{
         let fresh=try raw(repo,path:request.path,staged:request.action == .unstage)
-        guard fresh==request.raw else{throw GitFailure(message:"Le diff a changé depuis votre sélection (autre outil Git). Actualisez avant de recommencer.")}
+        guard fresh==request.raw else{throw GitFailure(message:L10n.text("Le diff a changé depuis votre sélection (autre outil Git). Actualisez avant de recommencer.", "Diff changed since selection (another Git tool). Refresh before retrying."))}
         let patch=try PartialPatch.parse(fresh).make(selection:request.selected,reverse:request.action.reversed)
         let temporary=FileManager.default.temporaryDirectory.appendingPathComponent("gitlane-patch-"+UUID().uuidString+".patch")
         try patch.write(to:temporary,atomically:true,encoding:.utf8)

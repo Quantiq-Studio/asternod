@@ -24,24 +24,24 @@ private struct ReferenceInputField:View {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             HStack(spacing:8) {
                 Image(systemName:"arrow.triangle.branch").foregroundStyle(.secondary)
-                TextField("Branche, tag ou SHA…",text:$value).textFieldStyle(.plain)
+                TextField(L10n.text("Branche, tag ou SHA…", "Branch, tag or SHA…"),text:$value).textFieldStyle(.plain)
                     .font(.system(.body,design:.monospaced))
                     .accessibilityLabel(title)
                 Button{query="";pickerOpen=true}label:{
                     Image(systemName:"chevron.down").font(.caption.weight(.semibold))
-                }.buttonStyle(.borderless).help("Choisir une référence")
+                }.buttonStyle(.borderless).help(L10n.text("Choisir une référence", "Choose reference"))
                     .accessibilityLabel("Choisir "+title.lowercased())
                     .popover(isPresented:$pickerOpen,arrowEdge:.bottom){selector}
             }.padding(9).background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:8))
                 .overlay(RoundedRectangle(cornerRadius:8).strokeBorder(Color.primary.opacity(0.08)))
-            Text("Sélection ou SHA d’un commit").font(.caption2).foregroundStyle(.secondary)
+            Text(L10n.text("Sélection ou SHA d’un commit", "Selection or commit SHA")).font(.caption2).foregroundStyle(.secondary)
         }.frame(maxWidth:.infinity,alignment:.leading)
     }
     private var selector:some View {
         VStack(alignment:.leading,spacing:8) {
             HStack(spacing:7){
                 Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
-                TextField("Rechercher une référence",text:$query).textFieldStyle(.plain)
+                TextField(L10n.text("Rechercher une référence", "Search references"),text:$query).textFieldStyle(.plain)
             }.padding(8).background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:7))
             if filtered.isEmpty {
                 ContentUnavailableView.search(text:query).frame(height:130)
@@ -125,14 +125,14 @@ struct ReferenceComparisonView:View {
             controls
             Divider()
             if comparing {
-                ProgressView("Comparaison des commits…").frame(maxWidth:.infinity,maxHeight:.infinity)
+                ProgressView(L10n.text("Comparaison des commits…", "Comparing commits…")).frame(maxWidth:.infinity,maxHeight:.infinity)
             }else if !errorText.isEmpty {
-                ContentUnavailableView("Comparaison impossible",systemImage:"exclamationmark.triangle",description:Text(errorText))
+                ContentUnavailableView(L10n.text("Comparaison impossible", "Comparison failed"),systemImage:"exclamationmark.triangle",description:Text(errorText))
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
             }else if let result=comparison {
                 resultContent(result)
             }else {
-                ContentUnavailableView("Choisis deux références",systemImage:"arrow.left.arrow.right",description:Text("Branches, tags et SHA de commits peuvent être comparés, sans changer de branche ni modifier les fichiers."))
+                ContentUnavailableView(L10n.text("Choisis deux références", "Choose two references"),systemImage:"arrow.left.arrow.right",description:Text(L10n.text("Branches, tags et SHA de commits peuvent être comparés, sans changer de branche ni modifier les fichiers.", "Compare branches, tags and commit SHAs without switching branches or changing files.")))
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
             }
             Divider()
@@ -149,11 +149,11 @@ struct ReferenceComparisonView:View {
                 .foregroundStyle(.tint).frame(width:45,height:45)
                 .background(Color.accentColor.opacity(0.10),in:RoundedRectangle(cornerRadius:11))
             VStack(alignment:.leading,spacing:4){
-                Text("Comparer deux références").font(.title2.weight(.semibold))
+                Text(L10n.text("Comparer deux références", "Compare two references")).font(.title2.weight(.semibold))
                 Text(URL(fileURLWithPath:repo).lastPathComponent+" · Lecture seule").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Fermer"){dismiss()}.keyboardShortcut(.cancelAction)
+            Button(L10n.text("Fermer", "Close")){dismiss()}.keyboardShortcut(.cancelAction)
         }.padding(16)
     }
     private var controls:some View {
@@ -163,19 +163,19 @@ struct ReferenceComparisonView:View {
                 Button(action:swap){
                     Image(systemName:"arrow.left.arrow.right").font(.system(size:16,weight:.medium))
                         .frame(width:29,height:29)
-                }.buttonStyle(.bordered).help("Inverser le sens de comparaison").accessibilityLabel("Inverser les références")
+                }.buttonStyle(.bordered).help(L10n.text("Inverser le sens de comparaison", "Reverse comparison direction")).accessibilityLabel(L10n.text("Inverser les références", "Swap references"))
                 ReferenceInputField(title:"VERS · cible",value:$rightInput,refs:refs)
-                Button("Comparer"){beginComparison()}.buttonStyle(.borderedProminent)
+                Button(L10n.text("Comparer", "Compare")){beginComparison()}.buttonStyle(.borderedProminent)
                     .controlSize(.large).disabled(!canCompare)
             }.disabled(comparing)
             HStack(spacing:8){
                 Image(systemName:"info.circle").foregroundStyle(.secondary)
-                Text("Les ajouts et suppressions sont lus de gauche vers droite. Les références distantes représentent les dernières références disponibles localement.")
+                Text(L10n.text("Les ajouts et suppressions sont lus de gauche vers droite. Les références distantes représentent les dernières références disponibles localement.", "Additions and deletions are read from left to right. Remote references are the latest locally available references."))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 Spacer(minLength:8)
                 if loadingRefs{ProgressView().controlSize(.small)}
                 Button{Task{await loadRefs()}}label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.borderless)
-                    .help("Relire les références locales").disabled(loadingRefs || comparing)
+                    .help(L10n.text("Relire les références locales", "Reload local references")).disabled(loadingRefs || comparing)
             }
             if !refsError.isEmpty {
                 Label(refsError,systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange).lineLimit(2)
@@ -190,7 +190,7 @@ struct ReferenceComparisonView:View {
             Button{
                 NSPasteboard.general.clearContents();NSPasteboard.general.setString(commit.hash,forType:.string)
             }label:{Image(systemName:"doc.on.doc").font(.caption2)}
-                .buttonStyle(.borderless).help("Copier le SHA complet : "+commit.hash)
+                .buttonStyle(.borderless).help(L10n.text("Copier le SHA complet : ", "Copy full SHA: ")+commit.hash)
         }.padding(.horizontal,8).padding(.vertical,6)
             .background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:6)).help(commit.hash)
     }
@@ -208,21 +208,21 @@ struct ReferenceComparisonView:View {
                 Image(systemName:"arrow.right").font(.caption).foregroundStyle(.secondary)
                 pin(result.right,side:"CIBLE")
                 Spacer(minLength:4)
-                Text("Instantanés figés").font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                Text(L10n.text("Instantanés figés", "Pinned snapshots")).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
             }
             HStack(spacing:14){
-                metric("\(result.leftOnly)","Commits côté base")
+                metric("\(result.leftOnly)",L10n.text("Commits côté base", "Base-side commits"))
                 Divider().frame(height:32)
-                metric("\(result.rightOnly)","Commits côté cible")
+                metric("\(result.rightOnly)",L10n.text("Commits côté cible", "Target-side commits"))
                 Divider().frame(height:32)
-                metric("\(result.files.count)","Fichiers différents")
+                metric("\(result.files.count)",L10n.text("Fichiers différents", "Changed files"))
                 Divider().frame(height:32)
-                metric("+\(result.added)","Lignes ajoutées",color:.green)
+                metric("+\(result.added)",L10n.text("Lignes ajoutées", "Added lines"),color:.green)
                 Divider().frame(height:32)
-                metric("−\(result.deleted)","Lignes supprimées",color:.red)
+                metric("−\(result.deleted)",L10n.text("Lignes supprimées", "Deleted lines"),color:.red)
             }
             if dirtySelection{
-                Label("Les champs ont changé : clique sur Comparer pour actualiser les résultats.",systemImage:"exclamationmark.circle")
+                Label(L10n.text("Les champs ont changé : clique sur Comparer pour actualiser les résultats.", "Fields changed: click Compare to refresh results."),systemImage:"exclamationmark.circle")
                     .font(.caption).foregroundStyle(.orange)
             }
         }.padding(.horizontal,16).padding(.vertical,12).background(.bar)
@@ -232,7 +232,7 @@ struct ReferenceComparisonView:View {
             resultSummary(result)
             Divider()
             if result.files.isEmpty{
-                ContentUnavailableView("Aucune différence de fichiers",systemImage:"checkmark.circle",description:Text("Les deux instantanés contiennent le même contenu suivi, même si leurs historiques peuvent différer."))
+                ContentUnavailableView(L10n.text("Aucune différence de fichiers", "No file differences"),systemImage:"checkmark.circle",description:Text(L10n.text("Les deux instantanés contiennent le même contenu suivi, même si leurs historiques peuvent différer.", "Both snapshots contain the same tracked content, even if histories differ.")))
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
             }else{
                 HSplitView{
@@ -253,23 +253,23 @@ struct ReferenceComparisonView:View {
         let shown=visibleFiles(result)
         return VStack(spacing:0){
             HStack{
-                Text("Fichiers").font(.headline)
+                Text(L10n.text("Fichiers", "Files")).font(.headline)
                 Text("\(shown.count) / \(result.files.count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
                 Menu{
-                    Button("Toutes les modifications"){kindFilter=nil}
+                    Button(L10n.text("Toutes les modifications", "All changes")){kindFilter=nil}
                     Divider()
                     ForEach(ChangeKind.allCases.filter{kind in result.files.contains{$0.kind==kind}},id:\.self){kind in
                         Button(kind.plural){kindFilter=kind}
                     }
                 }label:{
-                    Label(kindFilter?.plural ?? "Tous",systemImage:"line.3.horizontal.decrease")
+                    Label(kindFilter?.plural ?? L10n.text("Tous", "All"),systemImage:"line.3.horizontal.decrease")
                         .font(.caption)
                 }.menuStyle(.borderlessButton).fixedSize()
             }.padding(10)
             HStack(spacing:6){
                 Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
-                TextField("Filtrer les fichiers…",text:$fileFilter).textFieldStyle(.plain).font(.caption)
+                TextField(L10n.text("Filtrer les fichiers…", "Filter files…"),text:$fileFilter).textFieldStyle(.plain).font(.caption)
                 if !fileFilter.isEmpty{Button{fileFilter=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
             }.padding(7).background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:6))
                 .padding(.horizontal,10).padding(.bottom,8)
@@ -307,29 +307,29 @@ struct ReferenceComparisonView:View {
                         Button{
                             NSPasteboard.general.clearContents();NSPasteboard.general.setString(patch.text,forType:.string)
                             copied=true
-                        }label:{Label(copied ? "Copié":"Copier",systemImage:copied ? "checkmark":"doc.on.doc")}
-                            .buttonStyle(.borderless).help(patch.truncated ? "Copier l’aperçu tronqué":"Copier le diff")
+                        }label:{Label(copied ? L10n.text("Copié", "Copied"):L10n.text("Copier", "Copy"),systemImage:copied ? "checkmark":"doc.on.doc")}
+                            .buttonStyle(.borderless).help(patch.truncated ? L10n.text("Copier l’aperçu tronqué", "Copy truncated preview"):L10n.text("Copier le diff", "Copy diff"))
                     }
                 }.padding(11)
                 Divider()
-                if loadingPatch{ProgressView("Lecture du diff…").frame(maxWidth:.infinity,maxHeight:.infinity)}
+                if loadingPatch{ProgressView(L10n.text("Lecture du diff…", "Reading diff…")).frame(maxWidth:.infinity,maxHeight:.infinity)}
                 else if !patchError.isEmpty{
-                    ContentUnavailableView("Diff indisponible",systemImage:"exclamationmark.triangle",description:Text(patchError))
+                    ContentUnavailableView(L10n.text("Diff indisponible", "Diff unavailable"),systemImage:"exclamationmark.triangle",description:Text(patchError))
                         .frame(maxWidth:.infinity,maxHeight:.infinity)
                 }else if let patch{
                     if patch.truncated{
-                        Label("Aperçu limité aux 160 000 premiers caractères.",systemImage:"info.circle")
+                        Label(L10n.text("Aperçu limité aux 160 000 premiers caractères.", "Preview limited to first 160,000 characters."),systemImage:"info.circle")
                             .font(.caption).foregroundStyle(.secondary).padding(7)
                             .frame(maxWidth:.infinity,alignment:.leading).background(.bar)
                     }
                     if patch.text.isEmpty{
-                        ContentUnavailableView("Aucun diff textuel",systemImage:"doc").frame(maxWidth:.infinity,maxHeight:.infinity)
+                        ContentUnavailableView(L10n.text("Aucun diff textuel", "No text diff"),systemImage:"doc").frame(maxWidth:.infinity,maxHeight:.infinity)
                     }else{
                         DiffDisplay(diff:patch.text,kind:file.kind)
                     }
                 }
             }else{
-                ContentUnavailableView("Sélectionne un fichier",systemImage:"doc.text.magnifyingglass")
+                ContentUnavailableView(L10n.text("Sélectionne un fichier", "Select a file"),systemImage:"doc.text.magnifyingglass")
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
             }
         }
@@ -337,7 +337,7 @@ struct ReferenceComparisonView:View {
     private var footer:some View {
         HStack(spacing:7){
             Image(systemName:"lock.shield").foregroundStyle(.secondary)
-            Text("Aucun changement dans le dépôt. Aucun accès réseau.").font(.caption2).foregroundStyle(.secondary)
+            Text(L10n.text("Aucun changement dans le dépôt. Aucun accès réseau.", "No repository changes. No network access.")).font(.caption2).foregroundStyle(.secondary)
             Spacer()
         }.padding(.horizontal,16).padding(.vertical,9)
     }

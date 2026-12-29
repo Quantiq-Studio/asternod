@@ -5,32 +5,32 @@ enum ShortcutAction:String,CaseIterable,Identifiable,Sendable {
     var id:String{rawValue}
     var title:String{
         switch self{
-        case .palette:return "Actions rapides"
-        case .changes:return "Modifications locales"
-        case .graphSearch:return "Rechercher dans le graphe"
+        case .palette:return L10n.text("Actions rapides", "Quick actions")
+        case .changes:return L10n.text("Modifications locales", "Local changes")
+        case .graphSearch:return L10n.text("Rechercher dans le graphe", "Search graph")
         case .stash:return "Stashes"
         case .worktrees:return "Worktrees"
-        case .recovery:return "Récupération Git (reflog)"
-        case .compare:return "Comparer deux références"
-        case .interactiveRebase:return "Rebase interactif"
-        case .addRepo:return "Ajouter un dépôt"
-        case .cloneRepo:return "Cloner un dépôt"
-        case .refresh:return "Actualiser l’état local"
+        case .recovery:return L10n.text("Récupération Git (reflog)", "Git recovery (reflog)")
+        case .compare:return L10n.text("Comparer deux références", "Compare two references")
+        case .interactiveRebase:return L10n.text("Rebase interactif", "Interactive rebase")
+        case .addRepo:return L10n.text("Ajouter un dépôt", "Add repository")
+        case .cloneRepo:return L10n.text("Cloner un dépôt", "Clone repository")
+        case .refresh:return L10n.text("Actualiser l’état local", "Refresh local state")
         }
     }
     var explanation:String{
         switch self{
-        case .palette:return "Trouver un dépôt, une branche ou une commande."
-        case .changes:return "Afficher les changements et le formulaire de commit."
-        case .graphSearch:return "Placer le curseur dans la recherche de commits."
-        case .stash:return "Consulter les changements mis de côté."
-        case .worktrees:return "Ouvrir les arbres de travail."
-        case .recovery:return "Consulter les derniers mouvements de HEAD."
-        case .compare:return "Ouvrir une comparaison en lecture seule."
-        case .interactiveRebase:return "Ouvrir le plan, sans lancer de réécriture."
-        case .addRepo:return "Choisir un dépôt Git local."
-        case .cloneRepo:return "Ouvrir le formulaire de clonage."
-        case .refresh:return "Relire Git local, sans contacter le distant."
+        case .palette:return L10n.text("Trouver un dépôt, une branche ou une commande.", "Find a repository, branch or command.")
+        case .changes:return L10n.text("Afficher les changements et le formulaire de commit.", "Show changes and commit form.")
+        case .graphSearch:return L10n.text("Placer le curseur dans la recherche de commits.", "Focus commit search.")
+        case .stash:return L10n.text("Consulter les changements mis de côté.", "View stashed changes.")
+        case .worktrees:return L10n.text("Ouvrir les arbres de travail.", "Open worktrees.")
+        case .recovery:return L10n.text("Consulter les derniers mouvements de HEAD.", "View latest HEAD movements.")
+        case .compare:return L10n.text("Ouvrir une comparaison en lecture seule.", "Open a read-only comparison.")
+        case .interactiveRebase:return L10n.text("Ouvrir le plan, sans lancer de réécriture.", "Open the plan without rewriting history.")
+        case .addRepo:return L10n.text("Choisir un dépôt Git local.", "Choose a local Git repository.")
+        case .cloneRepo:return L10n.text("Ouvrir le formulaire de clonage.", "Open clone form.")
+        case .refresh:return L10n.text("Relire Git local, sans contacter le distant.", "Read local Git state without contacting a remote.")
         }
     }
     var defaultBinding:ShortcutBinding{

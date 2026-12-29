@@ -97,7 +97,7 @@ extension ConflictDocument{
 
 enum ConflictOrigin:String,Sendable {
     case current,incoming,base
-    var title:String{switch self{case .current:return "ACTUEL";case .incoming:return "ENTRANT";case .base:return "BASE"}}
+    var title:String{switch self{case .current:return L10n.text("ACTUEL", "CURRENT");case .incoming:return L10n.text("ENTRANT", "INCOMING");case .base:return "BASE"}}
 }
 struct ConflictOutputLine:Identifiable,Equatable,Sendable{
     let id:Int

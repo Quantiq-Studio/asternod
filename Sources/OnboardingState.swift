@@ -21,7 +21,7 @@ enum OnboardingState {
         "diffSideBySide","diffFontSize","diffLineNumbers","partialCompareMode",
         "commitAIProvider","commitAIOpenAIModel","commitAIClaudeModel",
         "commitAIOllamaModel","commitAIConventional","commitAILanguage","commitAIDirective",
-        "asternodShortcutsV1","asternodSettingsTab"
+        "asternodShortcutsV1","asternodSettingsTab","asternodUILanguage"
     ]
 
     static func shouldPresentAutomatically(persistedKeys:Set<String>)->Bool {
@@ -58,20 +58,20 @@ enum OnboardingStep:Int,CaseIterable,Identifiable,Sendable {
     var id:Int{rawValue}
     var title:String{
         switch self{
-        case .welcome:return "Bienvenue"
+        case .welcome:return L10n.text("Bienvenue", "Welcome")
         case .git:return "Git"
-        case .repositories:return "Dépôts"
-        case .assistant:return "Assistant IA"
-        case .shortcuts:return "Premiers pas"
+        case .repositories:return L10n.text("Dépôts", "Repositories")
+        case .assistant:return L10n.text("Assistant IA", "AI assistant")
+        case .shortcuts:return L10n.text("Premiers pas", "Getting started")
         }
     }
     var subtitle:String{
         switch self{
-        case .welcome:return "Découvrir Asternod"
-        case .git:return "Détection et identité"
-        case .repositories:return "Importer ou cloner"
-        case .assistant:return "Entièrement facultatif"
-        case .shortcuts:return "Naviguer plus vite"
+        case .welcome:return L10n.text("Découvrir Asternod", "Discover Asternod")
+        case .git:return L10n.text("Détection et identité", "Detection and identity")
+        case .repositories:return L10n.text("Importer ou cloner", "Import or clone")
+        case .assistant:return L10n.text("Entièrement facultatif", "Entirely optional")
+        case .shortcuts:return L10n.text("Naviguer plus vite", "Navigate faster")
         }
     }
     var next:Self?{Self(rawValue:rawValue+1)}

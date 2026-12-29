@@ -2,7 +2,7 @@ import Foundation
 
 enum AsternodPreferences {
     static let defaultValues:[String:Any]=[
-        "gitlaneTheme":"system","arborDensity":"normal",
+        "asternodUILanguage":"fr","gitlaneTheme":"system","arborDensity":"normal",
         "unifiedGraphRatio":0.65,"unifiedDiffRatio":0.52,
         "graphLaneScale":1.0,"graphAllBranches":true,"graphPageSize":250,
         "graphShowAuthor":true,"graphShowDate":true,"graphShowSHA":true,"graphShowRefs":true,

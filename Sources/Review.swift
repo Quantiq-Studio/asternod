@@ -3,8 +3,8 @@ import Foundation
 enum ChangeKind:String,CaseIterable,Sendable {
     case added="A",modified="M",deleted="D",renamed="R",copied="C",typeChanged="T",untracked="?",conflict="U",other="X"
     init(_ raw:String){self=ChangeKind(rawValue:String(raw.prefix(1))) ?? .other}
-    var title:String{switch self{case .added:return "Ajouté";case .modified:return "Modifié";case .deleted:return "Supprimé";case .renamed:return "Renommé";case .copied:return "Copié";case .typeChanged:return "Type changé";case .untracked:return "Non suivi";case .conflict:return "Conflit";case .other:return "Autre"}}
-    var plural:String{switch self{case .added:return "Ajouts";case .modified:return "Modifications";case .deleted:return "Suppressions";case .renamed:return "Renommages";case .copied:return "Copies";case .typeChanged:return "Types changés";case .untracked:return "Non suivis";case .conflict:return "Conflits";case .other:return "Autres"}}
+    var title:String{switch self{case .added:return L10n.text("Ajouté", "Added");case .modified:return L10n.text("Modifié", "Modified");case .deleted:return L10n.text("Supprimé", "Deleted");case .renamed:return L10n.text("Renommé", "Renamed");case .copied:return L10n.text("Copié", "Copied");case .typeChanged:return L10n.text("Type changé", "Type changed");case .untracked:return L10n.text("Non suivi", "Untracked");case .conflict:return L10n.text("Conflit", "Conflict");case .other:return L10n.text("Autre", "Other")}}
+    var plural:String{switch self{case .added:return L10n.text("Ajouts", "Additions");case .modified:return L10n.text("Modifications", "Changes");case .deleted:return L10n.text("Suppressions", "Deletions");case .renamed:return L10n.text("Renommages", "Renames");case .copied:return L10n.text("Copies", "Copies");case .typeChanged:return L10n.text("Types changés", "Type changes");case .untracked:return L10n.text("Non suivis", "Untracked");case .conflict:return L10n.text("Conflits", "Conflicts");case .other:return L10n.text("Autres", "Other")}}
 }
 struct ReviewFile:Identifiable,Hashable,Sendable {
     let status:String;let path:String;let oldPath:String?

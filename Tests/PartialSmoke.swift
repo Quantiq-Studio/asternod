@@ -41,6 +41,10 @@ import Foundation
     try check(try req(.unstage,{p in p.hunks.last!.selectable}).ok,"unstage one shifted hunk")
     indexText=try index();try check(indexText.contains("A\n") && !indexText.contains("B\n") && workText.contains("B\n"),"reverse shifted hunk preserves unrelated staged change")
     var invalid=false;do{_ = try PartialPatch.parse(raw+"\\ No newline at end of file\n")}catch{invalid=true};try check(invalid,"special no-newline diff safely refused")
+    for marker in ["… aperçu tronqué","… truncated preview"]{
+        var rejected=false;do{_ = try PartialPatch.parse(raw+"\n"+marker)}catch{rejected=true}
+        try check(rejected,"partial staging refuses truncated preview in both UI languages")
+    }
     print("ALL PARTIAL STAGING TESTS PASSED")
  }
 }

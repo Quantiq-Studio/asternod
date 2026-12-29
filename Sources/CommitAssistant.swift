@@ -24,7 +24,7 @@ enum CommitAIProvider:String,CaseIterable,Identifiable,Sendable {
         switch self{case .openAI:return "OpenAI";case .claude:return "Claude";case .off,.ollama,.managedLocal:return nil}
     }
     var title:String{
-        switch self{case .off:return "Désactivé";case .managedLocal:return "IA locale Asternod";case .openAI:return "OpenAI (API)";case .claude:return "Claude (API Anthropic)";case .ollama:return "Ollama (serveur local)"}
+        switch self{case .off:return L10n.text("Désactivé", "Disabled");case .managedLocal:return L10n.text("IA locale Asternod", "Asternod local AI");case .openAI:return "OpenAI (API)";case .claude:return "Claude (API Anthropic)";case .ollama:return L10n.text("Ollama (serveur local)", "Ollama (local server)")}
     }
     var endpoint:String{
         switch self{case .off:return "";case .managedLocal:return "";case .openAI:return "https://api.openai.com/v1/responses";case .claude:return "https://api.anthropic.com/v1/messages";case .ollama:return "http://127.0.0.1:11434/api/chat"}

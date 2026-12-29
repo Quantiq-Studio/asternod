@@ -51,18 +51,18 @@ struct ConflictEditorView:View {
     private var filename:String{URL(fileURLWithPath:request.path).lastPathComponent}
 
     var body:some View {
-        let a=AnyView(editorBody.alert("Quitter sans enregistrer ?",isPresented:$confirmClose){Button("Rester",role:.cancel){};Button("Quitter",role:.destructive){onClose()}}message:{Text("Les choix et retouches de cette page seront perdus. Le fichier Git reste inchangé.")})
-        let b=AnyView(a.alert("Remplacer les retouches ?",isPresented:$confirmRebuild){Button("Annuler",role:.cancel){};Button("Recalculer"){manual=false;whole=nil;resultMode = .block;rebuild()}}message:{Text("Le résultat sera reconstruit uniquement à partir des choix par bloc et lignes.")})
-        let c=AnyView(b.alert("Remplacer par le fichier complet ?",isPresented:$confirmWhole){Button("Annuler",role:.cancel){pendingWhole=nil};Button("Remplacer"){if let pendingWhole{applyWhole(pendingWhole)};pendingWhole=nil}}message:{Text("Vos retouches manuelles seront remplacées par cette version entière du fichier.")})
-        return c.alert("Changer de fichier sans enregistrer ?",isPresented:$confirmSwitch){Button("Rester",role:.cancel){nextFile=nil};Button("Changer",role:.destructive){if let nextFile{onSwitch(nextFile)}}}message:{Text("La résolution actuelle ne sera pas enregistrée.")}
+        let a=AnyView(editorBody.alert(L10n.text("Quitter sans enregistrer ?", "Quit without saving?"),isPresented:$confirmClose){Button(L10n.text("Rester", "Stay"),role:.cancel){};Button(L10n.text("Quitter", "Quit"),role:.destructive){onClose()}}message:{Text(L10n.text("Les choix et retouches de cette page seront perdus. Le fichier Git reste inchangé.", "Choices and edits on this page will be lost. The Git file stays unchanged."))})
+        let b=AnyView(a.alert(L10n.text("Remplacer les retouches ?", "Replace manual edits?"),isPresented:$confirmRebuild){Button(L10n.text("Annuler", "Cancel"),role:.cancel){};Button(L10n.text("Recalculer", "Recalculate")){manual=false;whole=nil;resultMode = .block;rebuild()}}message:{Text(L10n.text("Le résultat sera reconstruit uniquement à partir des choix par bloc et lignes.", "The result will be rebuilt using block and line choices only."))})
+        let c=AnyView(b.alert(L10n.text("Remplacer par le fichier complet ?", "Replace with entire file?"),isPresented:$confirmWhole){Button(L10n.text("Annuler", "Cancel"),role:.cancel){pendingWhole=nil};Button(L10n.text("Remplacer", "Replace")){if let pendingWhole{applyWhole(pendingWhole)};pendingWhole=nil}}message:{Text(L10n.text("Vos retouches manuelles seront remplacées par cette version entière du fichier.", "Your manual edits will be replaced by this entire file version."))})
+        return c.alert(L10n.text("Changer de fichier sans enregistrer ?", "Switch file without saving?"),isPresented:$confirmSwitch){Button(L10n.text("Rester", "Stay"),role:.cancel){nextFile=nil};Button(L10n.text("Changer", "Switch"),role:.destructive){if let nextFile{onSwitch(nextFile)}}}message:{Text(L10n.text("La résolution actuelle ne sera pas enregistrée.", "The current resolution will not be saved."))}
     }
     private var editorBody:some View {
         VStack(alignment:.leading,spacing:0){
             header
             Divider()
-            if loading{ProgressView("Lecture du conflit…").frame(maxWidth:.infinity,maxHeight:.infinity)}
+            if loading{ProgressView(L10n.text("Lecture du conflit…", "Reading conflict…")).frame(maxWidth:.infinity,maxHeight:.infinity)}
             else if let snapshot{workspace(snapshot)}
-            else{ContentUnavailableView("Éditeur interne indisponible",systemImage:"exclamationmark.triangle",description:Text(error)).frame(maxWidth:.infinity,maxHeight:.infinity)}
+            else{ContentUnavailableView(L10n.text("Éditeur interne indisponible", "Built-in editor unavailable"),systemImage:"exclamationmark.triangle",description:Text(error)).frame(maxWidth:.infinity,maxHeight:.infinity)}
             if snapshot != nil && !error.isEmpty{Label(error,systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.red).padding(10)}
             Divider()
             footer
@@ -80,7 +80,7 @@ struct ConflictEditorView:View {
     private var header:some View{
         HStack(spacing:12){
             LaneMark(size:30)
-            Button{leave()}label:{Label("Dépôt",systemImage:"chevron.left").font(.subheadline.weight(.medium))}.buttonStyle(.borderless)
+            Button{leave()}label:{Label(L10n.text("Dépôt", "Repository"),systemImage:"chevron.left").font(.subheadline.weight(.medium))}.buttonStyle(.borderless)
             Divider().frame(height:30)
             VStack(alignment:.leading,spacing:3){
                 Text(filename).font(.system(size:17,weight:.semibold,design:.rounded))
@@ -89,12 +89,12 @@ struct ConflictEditorView:View {
             Spacer(minLength:6)
             if let snapshot{Label(snapshot.operation.isEmpty ? "CONFLIT":snapshot.operation.uppercased(),systemImage:"arrow.triangle.merge").font(.caption.weight(.semibold)).foregroundStyle(.orange).padding(.horizontal,10).padding(.vertical,6).background(.orange.opacity(0.10),in:Capsule())}
             if !blocks.isEmpty{progressBadge}
-            Button{showOutline.toggle()}label:{Image(systemName:"sidebar.left")}.buttonStyle(.borderless).help("Afficher ou masquer la navigation des conflits")
+            Button{showOutline.toggle()}label:{Image(systemName:"sidebar.left")}.buttonStyle(.borderless).help(L10n.text("Afficher ou masquer la navigation des conflits", "Show or hide conflict navigation"))
         }.padding(.horizontal,15).padding(.vertical,11).background(.bar)
     }
     private var progressBadge:some View{
         VStack(alignment:.trailing,spacing:5){
-            Text(whole != nil ? "Fichier entier" : "\(resolved)/\(blocks.count) blocs validés").font(.caption.weight(.semibold))
+            Text(whole != nil ? L10n.text("Fichier entier", "Entire file") : L10n.text("\(resolved)/\(blocks.count) blocs validés", "\(resolved)/\(blocks.count) blocks confirmed")).font(.caption.weight(.semibold))
             ProgressView(value:whole != nil ? 1:Double(resolved)/Double(max(1,blocks.count))).frame(width:120)
         }.foregroundStyle(valid ? .green:.secondary)
     }
@@ -114,14 +114,14 @@ struct ConflictEditorView:View {
     }
     private func outline(_ value:ConflictSnapshot)->some View{
         VStack(alignment:.leading,spacing:0){
-            HStack{Text("FICHIERS EN CONFLIT").font(.caption2.weight(.semibold)).tracking(0.5).foregroundStyle(.secondary);Spacer();Text("\(request.files.count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)}.padding(12)
+            HStack{Text(L10n.text("FICHIERS EN CONFLIT", "CONFLICTING FILES")).font(.caption2.weight(.semibold)).tracking(0.5).foregroundStyle(.secondary);Spacer();Text("\(request.files.count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)}.padding(12)
             ScrollView{LazyVStack(alignment:.leading,spacing:3){ForEach(request.files,id:\.self){path in fileItem(path)}}.padding(.horizontal,7)}
                 .frame(maxHeight:160)
             Divider()
-            HStack{Text("BLOCS DU FICHIER").font(.caption2.weight(.semibold)).tracking(0.5).foregroundStyle(.secondary);Spacer();Text("\(blocks.count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)}.padding(12)
+            HStack{Text(L10n.text("BLOCS DU FICHIER", "FILE BLOCKS")).font(.caption2.weight(.semibold)).tracking(0.5).foregroundStyle(.secondary);Spacer();Text("\(blocks.count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)}.padding(12)
             ScrollView{LazyVStack(alignment:.leading,spacing:3){ForEach(blocks){block in blockItem(value,block)}}.padding(.horizontal,7)}
             Spacer(minLength:0)
-            VStack(alignment:.leading,spacing:5){Label("En attente",systemImage:"circle.dashed").foregroundStyle(.orange);Label("Choix à valider",systemImage:"circle.lefthalf.filled").foregroundStyle(Color.accentColor);Label("Validé",systemImage:"checkmark.circle.fill").foregroundStyle(.green)}.font(.caption2).padding(12)
+            VStack(alignment:.leading,spacing:5){Label(L10n.text("En attente", "Pending"),systemImage:"circle.dashed").foregroundStyle(.orange);Label(L10n.text("Choix à valider", "Pending choice"),systemImage:"circle.lefthalf.filled").foregroundStyle(Color.accentColor);Label(L10n.text("Validé", "Confirmed"),systemImage:"checkmark.circle.fill").foregroundStyle(.green)}.font(.caption2).padding(12)
         }.background(Color(nsColor:.controlBackgroundColor))
     }
     private func fileItem(_ path:String)->some View {
@@ -132,8 +132,8 @@ struct ConflictEditorView:View {
         let selected=active?.id==block.id
         let state=blockState(block)
         let context=value.document.context(for:block)
-        let title=context.before.last(where:{!$0.trimmingCharacters(in:.whitespaces).isEmpty})?.trimmingCharacters(in:.whitespaces) ?? "Bloc de modifications"
-        return Button{navigate(block.id)}label:{HStack(alignment:.top,spacing:7){Image(systemName:state.icon).foregroundStyle(state.color);VStack(alignment:.leading,spacing:3){Text("Conflit \(block.id+1)").font(.caption.weight(.semibold));Text(title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)};Spacer(minLength:2)}.padding(8).background(selected ? Color.accentColor.opacity(0.12):Color.clear,in:RoundedRectangle(cornerRadius:7)).contentShape(Rectangle())}.buttonStyle(.plain)
+        let title=context.before.last(where:{!$0.trimmingCharacters(in:.whitespaces).isEmpty})?.trimmingCharacters(in:.whitespaces) ?? L10n.text("Bloc de modifications", "Change block")
+        return Button{navigate(block.id)}label:{HStack(alignment:.top,spacing:7){Image(systemName:state.icon).foregroundStyle(state.color);VStack(alignment:.leading,spacing:3){Text(L10n.text("Conflit \(block.id+1)", "Conflict \(block.id+1)")).font(.caption.weight(.semibold));Text(title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)};Spacer(minLength:2)}.padding(8).background(selected ? Color.accentColor.opacity(0.12):Color.clear,in:RoundedRectangle(cornerRadius:7)).contentShape(Rectangle())}.buttonStyle(.plain)
     }
     private func blockState(_ block:ConflictBlock)->(icon:String,color:Color){
         if confirmed.contains(block.id){return("checkmark.circle.fill",.green)}
@@ -142,17 +142,17 @@ struct ConflictEditorView:View {
     }
     private func toolbar(_ value:ConflictSnapshot)->some View{
         HStack(spacing:10){
-            Picker("Mode",selection:$mode){ForEach(ConflictReviewMode.allCases){m in Text(m.rawValue).tag(m)}}.labelsHidden().pickerStyle(.segmented).frame(width:230)
+            Picker("Mode",selection:$mode){ForEach(ConflictReviewMode.allCases){m in Text(L10n.label(m.rawValue)).tag(m)}}.labelsHidden().pickerStyle(.segmented).frame(width:230)
             Spacer(minLength:4)
-            Button{wrap.toggle()}label:{Label("Retour ligne",systemImage:"text.word.spacing")}.buttonStyle(.borderless).foregroundStyle(wrap ? Color.accentColor:.secondary).help("Activer/désactiver le retour à la ligne")
-            Button{resultBelow.toggle()}label:{Image(systemName:resultBelow ? "rectangle.split.2x1":"rectangle.split.1x2")}.buttonStyle(.borderless).help(resultBelow ? "Résultat à droite":"Résultat en dessous")
-            Menu{Button("Tout le fichier actuel"){chooseWhole(.current)};Button("Tout le fichier entrant"){chooseWhole(.incoming)};if value.base != nil{Button("Tout le fichier de base"){chooseWhole(.base)}}}label:{Label("Fichier entier",systemImage:"doc.on.doc")}.fixedSize()
+            Button{wrap.toggle()}label:{Label(L10n.text("Retour ligne", "Wrap lines"),systemImage:"text.word.spacing")}.buttonStyle(.borderless).foregroundStyle(wrap ? Color.accentColor:.secondary).help(L10n.text("Activer/désactiver le retour à la ligne", "Toggle line wrapping"))
+            Button{resultBelow.toggle()}label:{Image(systemName:resultBelow ? "rectangle.split.2x1":"rectangle.split.1x2")}.buttonStyle(.borderless).help(resultBelow ? L10n.text("Résultat à droite", "Result on right"):L10n.text("Résultat en dessous", "Result below"))
+            Menu{Button(L10n.text("Tout le fichier actuel", "Entire current file")){chooseWhole(.current)};Button(L10n.text("Tout le fichier entrant", "Entire incoming file")){chooseWhole(.incoming)};if value.base != nil{Button(L10n.text("Tout le fichier de base", "Entire base file")){chooseWhole(.base)}}}label:{Label(L10n.text("Fichier entier", "Entire file"),systemImage:"doc.on.doc")}.fixedSize()
         }.padding(9).background(Color(nsColor:.controlBackgroundColor))
     }
     @ViewBuilder private func comparison(_ value:ConflictSnapshot)->some View{
         if mode == .versions{fullVersions(value)}
         else if let block=active{blockComparison(value,block)}
-        else{ContentUnavailableView("Aucun marqueur de conflit",systemImage:"checkmark.circle",description:Text("Vérifiez le résultat ou choisissez l’une des versions intégrales.")).frame(maxWidth:.infinity,maxHeight:.infinity)}
+        else{ContentUnavailableView(L10n.text("Aucun marqueur de conflit", "No conflict markers"),systemImage:"checkmark.circle",description:Text(L10n.text("Vérifiez le résultat ou choisissez l’une des versions intégrales.", "Review the result or choose an entire file version."))).frame(maxWidth:.infinity,maxHeight:.infinity)}
     }
     private func blockComparison(_ value:ConflictSnapshot,_ block:ConflictBlock)->some View{
         VStack(alignment:.leading,spacing:0){
@@ -167,16 +167,16 @@ struct ConflictEditorView:View {
     private func blockToolbar(_ block:ConflictBlock)->some View{
         HStack(spacing:8){
             Button{navigate(blockIndex-1)}label:{Image(systemName:"chevron.left")}.disabled(blockIndex==0)
-            Text("Bloc \(block.id+1)/\(blocks.count)").font(.caption.weight(.semibold)).monospacedDigit()
+            Text(L10n.text("Bloc \(block.id+1)/\(blocks.count)", "Block \(block.id+1)/\(blocks.count)")).font(.caption.weight(.semibold)).monospacedDigit()
             Button{navigate(blockIndex+1)}label:{Image(systemName:"chevron.right")}.disabled(blockIndex+1>=blocks.count)
             Divider().frame(height:18)
-            Button("Les deux"){chooseBlock(block,.both)}
-            if block.base != nil{Button("Garder la base"){chooseBlock(block,.base)};Button{showBase.toggle()}label:{Image(systemName:"eye")}.help("Afficher la base commune")}
-            Menu{Button("Supprimer le bloc"){custom[block.id]=ConflictLineSelection();confirmed.insert(block.id);applyBlockEdits()};Button("Réinitialiser le bloc"){chooseBlock(block,.unresolved)}}label:{Image(systemName:"ellipsis.circle")}.fixedSize()
+            Button(L10n.text("Les deux", "Both")){chooseBlock(block,.both)}
+            if block.base != nil{Button(L10n.text("Garder la base", "Keep base")){chooseBlock(block,.base)};Button{showBase.toggle()}label:{Image(systemName:"eye")}.help(L10n.text("Afficher la base commune", "Show common base"))}
+            Menu{Button(L10n.text("Supprimer le bloc", "Remove block")){custom[block.id]=ConflictLineSelection();confirmed.insert(block.id);applyBlockEdits()};Button(L10n.text("Réinitialiser le bloc", "Reset block")){chooseBlock(block,.unresolved)}}label:{Image(systemName:"ellipsis.circle")}.fixedSize()
             Spacer(minLength:4)
-            if confirmed.contains(block.id){Label("Validé",systemImage:"checkmark.circle.fill").font(.caption).foregroundStyle(.green)}
-            else if custom[block.id] != nil{Button("Valider ce bloc"){confirmed.insert(block.id)}.buttonStyle(.borderedProminent).controlSize(.small)}
-            else{Text("Cochez les lignes à conserver").font(.caption).foregroundStyle(.secondary)}
+            if confirmed.contains(block.id){Label(L10n.text("Validé", "Confirmed"),systemImage:"checkmark.circle.fill").font(.caption).foregroundStyle(.green)}
+            else if custom[block.id] != nil{Button(L10n.text("Valider ce bloc", "Confirm block")){confirmed.insert(block.id)}.buttonStyle(.borderedProminent).controlSize(.small)}
+            else{Text(L10n.text("Cochez les lignes à conserver", "Select lines to keep")).font(.caption).foregroundStyle(.secondary)}
         }.buttonStyle(.borderless).controlSize(.small).padding(9)
     }
     private func comparisonHeaders(_ value:ConflictSnapshot,_ block:ConflictBlock)->some View{
@@ -187,13 +187,13 @@ struct ConflictEditorView:View {
             sideHeader(block,side:.incoming,label:context.labelIncoming,rebase:value.operation=="rebase")
         }
     }
-    private enum Side {case current,incoming;var title:String{self == .current ? "ACTUEL":"À INTÉGRER"};var choice:ConflictChoice{self == .current ? .current:.incoming}}
+    private enum Side {case current,incoming;var title:String{self == .current ? L10n.text("ACTUEL", "CURRENT"):L10n.text("À INTÉGRER", "INCOMING")};var choice:ConflictChoice{self == .current ? .current:.incoming}}
     private func sideHeader(_ block:ConflictBlock,side:Side,label:String,rebase:Bool)->some View{
         let selection=lineSelection(block)
         let selected=side == .current ? selection.current.count:selection.incoming.count
         let total=side == .current ? block.current.count:block.incoming.count
         let color=side == .current ? currentColor:incomingColor
-        return HStack(spacing:6){VStack(alignment:.leading,spacing:3){Text(side.title+" · "+(label.isEmpty ? (rebase ? "commit rejoué":"autre version"):label)).font(.caption.weight(.semibold)).foregroundStyle(color).lineLimit(1).help(side.title+" · "+label);Text((rebase && side == .current ? "Destination du rebase · ":"")+"\(selected)/\(total) lignes retenues").font(.caption2).foregroundStyle(.secondary).lineLimit(1)};Spacer(minLength:3);Button{chooseBlock(block,side.choice)}label:{Label("Garder ce bloc",systemImage:"checkmark").font(.caption.weight(.medium))}.buttonStyle(.bordered).tint(color).controlSize(.small)}.padding(9).frame(maxWidth:.infinity,alignment:.leading).background(color.opacity(0.075))
+        return HStack(spacing:6){VStack(alignment:.leading,spacing:3){Text(side.title+" · "+(label.isEmpty ? (rebase ? L10n.text("commit rejoué", "replayed commit"):"autre version"):label)).font(.caption.weight(.semibold)).foregroundStyle(color).lineLimit(1).help(side.title+" · "+label);Text((rebase && side == .current ? L10n.text("Destination du rebase · ", "Rebase destination · "):"")+"\(selected)/\(total) lignes retenues").font(.caption2).foregroundStyle(.secondary).lineLimit(1)};Spacer(minLength:3);Button{chooseBlock(block,side.choice)}label:{Label(L10n.text("Garder ce bloc", "Keep this block"),systemImage:"checkmark").font(.caption.weight(.medium))}.buttonStyle(.bordered).tint(color).controlSize(.small)}.padding(9).frame(maxWidth:.infinity,alignment:.leading).background(color.opacity(0.075))
     }
     private func alignedRows(_ value:ConflictSnapshot,_ block:ConflictBlock)->some View{
         let context=value.document.context(for:block)
@@ -204,7 +204,7 @@ struct ConflictEditorView:View {
             ScrollView(wrap ? .vertical:[.vertical,.horizontal]){
                 VStack(alignment:.leading,spacing:0){
                     contextRows(context.before.filter{!$0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty}).id("before-"+String(block.id))
-                    HStack{Label("ZONE DE CONFLIT",systemImage:"exclamationmark.circle").font(.caption2.weight(.semibold)).foregroundStyle(.orange);Spacer()}.padding(.horizontal,9).padding(.vertical,5).background(.orange.opacity(0.06))
+                    HStack{Label(L10n.text("ZONE DE CONFLIT", "CONFLICT AREA"),systemImage:"exclamationmark.circle").font(.caption2.weight(.semibold)).foregroundStyle(.orange);Spacer()}.padding(.horizontal,9).padding(.vertical,5).background(.orange.opacity(0.06))
                     LazyVStack(alignment:.leading,spacing:0){
                         ForEach(comparison){row in
                             HStack(alignment:.top,spacing:0){
@@ -235,12 +235,12 @@ struct ConflictEditorView:View {
         }else{HStack{Spacer();Text("—").foregroundStyle(.tertiary).font(.caption);Spacer()}.frame(minHeight:24)}
     }
     private func basePanel(_ block:ConflictBlock)->some View{
-        VStack(alignment:.leading,spacing:5){Text("BASE COMMUNE").font(.caption2.weight(.semibold)).foregroundStyle(.secondary);ScrollView([.vertical,.horizontal]){Text(block.base?.joined(separator:"\n") ?? "(aucune base)").font(.system(.caption,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)}.frame(maxHeight:85)}.padding(8).background(Color.primary.opacity(0.04),in:RoundedRectangle(cornerRadius:6))
+        VStack(alignment:.leading,spacing:5){Text(L10n.text("BASE COMMUNE", "COMMON BASE")).font(.caption2.weight(.semibold)).foregroundStyle(.secondary);ScrollView([.vertical,.horizontal]){Text(block.base?.joined(separator:"\n") ?? "(aucune base)").font(.system(.caption,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)}.frame(maxHeight:85)}.padding(8).background(Color.primary.opacity(0.04),in:RoundedRectangle(cornerRadius:6))
     }
     private func fullVersions(_ value:ConflictSnapshot)->some View{
         HSplitView{
-            fullPane("ACTUEL",choice:.current,text:value.current,color:currentColor)
-            fullPane("ENTRANT",choice:.incoming,text:value.incoming,color:incomingColor)
+            fullPane(L10n.text("ACTUEL", "CURRENT"),choice:.current,text:value.current,color:currentColor)
+            fullPane(L10n.text("ENTRANT", "INCOMING"),choice:.incoming,text:value.incoming,color:incomingColor)
             if let base=value.base{fullPane("BASE",choice:.base,text:base,color:.secondary)}
         }
     }
@@ -262,14 +262,14 @@ struct ConflictEditorView:View {
             else if let snapshot, resultMode == .block,let active{activeResult(snapshot,active)}
             else if let snapshot{structuredResult(snapshot)}
             Divider()
-            HStack{Text(manual ? "Retouches manuelles préservées" : whole?.title ?? "Aperçu du fichier fusionné").font(.caption2).foregroundStyle(.secondary);Spacer();Text(valid ? "Prêt à indexer":"Validation requise").font(.caption2.weight(.medium)).foregroundStyle(valid ? .green:.orange)}.padding(8)
+            HStack{Text(manual ? L10n.text("Retouches manuelles préservées", "Manual edits preserved") : whole?.title ?? L10n.text("Aperçu du fichier fusionné", "Merged file preview")).font(.caption2).foregroundStyle(.secondary);Spacer();Text(valid ? L10n.text("Prêt à indexer", "Ready to stage"):"Validation requise").font(.caption2.weight(.medium)).foregroundStyle(valid ? .green:.orange)}.padding(8)
         }.background(Color(nsColor:.textBackgroundColor))
     }
     private var resultHeader:some View{
-        HStack(spacing:8){Label("RÉSULTAT DE LA FUSION",systemImage:"doc.badge.checkmark").font(.caption.weight(.semibold));Label(valid ? "Prêt à enregistrer":"Non validé",systemImage:valid ? "checkmark.circle.fill":"exclamationmark.circle.fill").font(.caption2.weight(.medium)).foregroundStyle(valid ? Color.green:Color.orange)
+        HStack(spacing:8){Label(L10n.text("RÉSULTAT DE LA FUSION", "MERGE RESULT"),systemImage:"doc.badge.checkmark").font(.caption.weight(.semibold));Label(valid ? L10n.text("Prêt à enregistrer", "Ready to save"):L10n.text("Non validé", "Unconfirmed"),systemImage:valid ? "checkmark.circle.fill":"exclamationmark.circle.fill").font(.caption2.weight(.medium)).foregroundStyle(valid ? Color.green:Color.orange)
             Spacer(minLength:4)
-            if manual || whole != nil{Button(manual ? "Recalculer…":"Revenir aux blocs"){if manual{confirmRebuild=true}else{whole=nil;rebuild();mode = .blocks;resultMode = .block}}.buttonStyle(.borderless).controlSize(.small)}
-            Picker("Résultat",selection:$resultMode){ForEach(ResultReviewMode.allCases){m in Text(m.rawValue).tag(m)}}.labelsHidden().pickerStyle(.segmented).frame(width:300)
+            if manual || whole != nil{Button(manual ? L10n.text("Recalculer…", "Recalculate…"):"Revenir aux blocs"){if manual{confirmRebuild=true}else{whole=nil;rebuild();mode = .blocks;resultMode = .block}}.buttonStyle(.borderless).controlSize(.small)}
+            Picker(L10n.text("Résultat", "Result"),selection:$resultMode){ForEach(ResultReviewMode.allCases){m in Text(L10n.label(m.rawValue)).tag(m)}}.labelsHidden().pickerStyle(.segmented).frame(width:300)
         }.padding(8).background(Color(nsColor:.controlBackgroundColor))
     }
     private func activeResult(_ value:ConflictSnapshot,_ block:ConflictBlock)->some View{
@@ -278,20 +278,20 @@ struct ConflictEditorView:View {
         let first=value.document.preview(choices,custom:custom).first{$0.blockID==block.id}?.firstLine
         return VStack(alignment:.leading,spacing:0){
             HStack(spacing:8){
-                Text("Conflit \(block.id+1) · sélection fusionnée").font(.caption.weight(.semibold))
+                Text(L10n.text("Conflit \(block.id+1) · sélection fusionnée", "Conflict \(block.id+1) · merged selection")).font(.caption.weight(.semibold))
                 Spacer()
                 if let lines{originBadge(.current,count:lines.filter{$0.origin == .current}.count);originBadge(.incoming,count:lines.filter{$0.origin == .incoming}.count);if lines.contains(where:{$0.origin == .base}){originBadge(.base,count:lines.filter{$0.origin == .base}.count)}}
-                Text(confirmed.contains(block.id) ? "Validé":lines==nil ? "À choisir":"À valider").font(.caption.weight(.medium)).foregroundStyle(confirmed.contains(block.id) ? Color.green:Color.orange)
+                Text(confirmed.contains(block.id) ? L10n.text("Validé", "Confirmed"):lines==nil ? L10n.text("À choisir", "Choose"):L10n.text("À valider", "Confirm")).font(.caption.weight(.medium)).foregroundStyle(confirmed.contains(block.id) ? Color.green:Color.orange)
             }.padding(9).background(Color.accentColor.opacity(0.06))
             Divider()
             GeometryReader{geo in ScrollView(wrap ? .vertical:[.vertical,.horizontal]){
                 VStack(alignment:.leading,spacing:0){
                     contextRows(context.before.filter{!$0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty})
                     if let lines{
-                        if lines.isEmpty{Label("Ce bloc sera supprimé du résultat.",systemImage:"minus.circle").font(.caption).foregroundStyle(.orange).padding(10)}
+                        if lines.isEmpty{Label(L10n.text("Ce bloc sera supprimé du résultat.", "This block will be removed from the result."),systemImage:"minus.circle").font(.caption).foregroundStyle(.orange).padding(10)}
                         else{VStack(alignment:.leading,spacing:1){ForEach(lines){line in outputRow(line,number:first.map{$0+line.id})}}}
                     }else{
-                        VStack(alignment:.leading,spacing:5){Label("Aucune version retenue pour ce bloc",systemImage:"circle.dashed").font(.subheadline.weight(.semibold)).foregroundStyle(.orange);Text("Cochez les lignes à conserver : elles apparaîtront ici dans leur ordre d’origine, avec leur provenance.").font(.caption).foregroundStyle(.secondary)}.padding(14).frame(maxWidth:.infinity,alignment:.leading).background(.orange.opacity(0.055))
+                        VStack(alignment:.leading,spacing:5){Label(L10n.text("Aucune version retenue pour ce bloc", "No version selected for this block"),systemImage:"circle.dashed").font(.subheadline.weight(.semibold)).foregroundStyle(.orange);Text(L10n.text("Cochez les lignes à conserver : elles apparaîtront ici dans leur ordre d’origine, avec leur provenance.", "Select lines to keep: they appear here in original order with their source.")).font(.caption).foregroundStyle(.secondary)}.padding(14).frame(maxWidth:.infinity,alignment:.leading).background(.orange.opacity(0.055))
                     }
                     contextRows(context.after.filter{!$0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty})
                 }.frame(minWidth:geo.size.width,alignment:.leading).padding(.vertical,4)
@@ -324,7 +324,7 @@ struct ConflictEditorView:View {
         return VStack(alignment:.leading,spacing:0){
             if let id=section.blockID{
                 Button{navigate(id)}label:{
-                    HStack{Image(systemName:confirmed.contains(id) ? "checkmark.circle.fill":section.lines==nil ? "circle.dashed":"circle.lefthalf.filled");Text("Conflit \(id+1) · "+(confirmed.contains(id) ? "validé":section.lines==nil ? "à résoudre":"choix à valider")).font(.caption2.weight(.medium));Spacer()}
+                    HStack{Image(systemName:confirmed.contains(id) ? "checkmark.circle.fill":section.lines==nil ? "circle.dashed":"circle.lefthalf.filled");Text(L10n.text("Conflit \(id+1) · ", "Conflict \(id+1) · ")+(confirmed.contains(id) ? L10n.text("validé", "confirmed"):section.lines==nil ? L10n.text("à résoudre", "to resolve"):L10n.text("choix à valider", "pending choice"))).font(.caption2.weight(.medium));Spacer()}
                         .foregroundStyle(confirmed.contains(id) ? Color.green:Color.orange).padding(6).background(activeBlock ? Color.accentColor.opacity(0.12):Color.primary.opacity(0.045))
                 }.buttonStyle(.plain)
             }
@@ -332,22 +332,22 @@ struct ConflictEditorView:View {
                 if let id=section.blockID,let block=blocks.first(where:{$0.id==id}),let output=block.output(choice:choices[id] ?? .unresolved,custom:custom[id]){
                     ForEach(output){line in outputRow(line,number:section.firstLine.map{$0+line.id})}
                 }else{ForEach(Array(lines.enumerated()),id:\.offset){idx,text in MergeCodeLine(text:text,number:section.firstLine.map{$0+idx},wrapped:wrap)}}
-                if lines.isEmpty{Text("Bloc supprimé").font(.caption).foregroundStyle(.secondary).padding(6)}
+                if lines.isEmpty{Text(L10n.text("Bloc supprimé", "Block removed")).font(.caption).foregroundStyle(.secondary).padding(6)}
             }else{
-                Text("Choisissez les lignes du bloc ci-dessus.").font(.caption).foregroundStyle(.secondary).padding(9).background(.orange.opacity(0.06))
+                Text(L10n.text("Choisissez les lignes du bloc ci-dessus.", "Choose lines in the block above.")).font(.caption).foregroundStyle(.secondary).padding(9).background(.orange.opacity(0.06))
             }
         }.background(section.blockID != nil && section.lines != nil ? Color.green.opacity(0.055):Color.clear)
     }
     private var footer:some View{
         HStack(spacing:9){
-            Button{AsternodEditor.open(URL(fileURLWithPath:request.repo).appendingPathComponent(request.path),preferred:UserDefaults.standard.string(forKey:"arborEditor") ?? "system")}label:{Label("Éditeur externe",systemImage:"arrow.up.right.square")}.buttonStyle(.borderless).disabled(saving)
+            Button{AsternodEditor.open(URL(fileURLWithPath:request.repo).appendingPathComponent(request.path),preferred:UserDefaults.standard.string(forKey:"arborEditor") ?? "system")}label:{Label(L10n.text("Éditeur externe", "External editor"),systemImage:"arrow.up.right.square")}.buttonStyle(.borderless).disabled(saving)
             Spacer()
             if saving{ProgressView().controlSize(.small)}
-            Text(valid ? "Aucun autre fichier ne sera modifié." : "Validez chaque bloc, ou corrigez le résultat manuellement.").font(.caption).foregroundStyle(.secondary)
-            Button("Annuler"){leave()}.keyboardShortcut(.cancelAction).disabled(saving)
-            if nextFileCandidate != nil{Button("Enregistrer et revenir…"){save(next:nil)}.disabled(!valid || saving)}
-            if let next=nextFileCandidate{Button("Enregistrer et suivant…"){save(next:next)}.buttonStyle(.borderedProminent).disabled(!valid || saving)}
-            else{Button("Enregistrer et indexer…"){save(next:nil)}.buttonStyle(.borderedProminent).disabled(!valid || saving)}
+            Text(valid ? L10n.text("Aucun autre fichier ne sera modifié.", "No other file will be modified.") : L10n.text("Validez chaque bloc, ou corrigez le résultat manuellement.", "Confirm each block or edit the result manually.")).font(.caption).foregroundStyle(.secondary)
+            Button(L10n.text("Annuler", "Cancel")){leave()}.keyboardShortcut(.cancelAction).disabled(saving)
+            if nextFileCandidate != nil{Button(L10n.text("Enregistrer et revenir…", "Save and go back…")){save(next:nil)}.disabled(!valid || saving)}
+            if let next=nextFileCandidate{Button(L10n.text("Enregistrer et suivant…", "Save and next…")){save(next:next)}.buttonStyle(.borderedProminent).disabled(!valid || saving)}
+            else{Button(L10n.text("Enregistrer et indexer…", "Save and stage…")){save(next:nil)}.buttonStyle(.borderedProminent).disabled(!valid || saving)}
         }.padding(11).background(.bar)
     }
     private func lineSelection(_ block:ConflictBlock)->ConflictLineSelection{custom[block.id] ?? ConflictLineSelection(block:block,choice:choices[block.id] ?? .unresolved)}

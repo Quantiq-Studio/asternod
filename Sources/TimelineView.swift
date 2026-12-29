@@ -6,8 +6,8 @@ struct TimelineRequest:Identifiable {
     let id=UUID()
     let repo:String
     let kind:Kind
-    var title:String{switch kind{case .reflog:return "Récupération Git";case .file:return "Historique du fichier"}}
-    var subtitle:String{switch kind{case .reflog:return "Retrouvez les commits précédents, même après un rebase ou un reset. La récupération crée une branche locale sans changer vos fichiers.";case .file(let path,_):return path}}
+    var title:String{switch kind{case .reflog:return L10n.text("Récupération Git", "Git recovery");case .file:return L10n.text("Historique du fichier", "File history")}}
+    var subtitle:String{switch kind{case .reflog:return L10n.text("Retrouvez les commits précédents, même après un rebase ou un reset. La récupération crée une branche locale sans changer vos fichiers.", "Find previous commits, even after rebase or reset. Recovery creates a local branch without changing your files.");case .file(let path,_):return path}}
     var isRecovery:Bool{if case .reflog=kind{return true};return false}
 }
 
@@ -33,11 +33,11 @@ struct TimelineView:View {
             Divider()
             searchBar
             if loading {
-                ProgressView("Lecture de l’historique…").frame(maxWidth:.infinity,maxHeight:.infinity)
+                ProgressView(L10n.text("Lecture de l’historique…", "Reading history…")).frame(maxWidth:.infinity,maxHeight:.infinity)
             }else if !error.isEmpty{
-                ContentUnavailableView("Historique indisponible",systemImage:"exclamationmark.triangle",description:Text(error)).frame(maxWidth:.infinity,maxHeight:.infinity)
+                ContentUnavailableView(L10n.text("Historique indisponible", "History unavailable"),systemImage:"exclamationmark.triangle",description:Text(error)).frame(maxWidth:.infinity,maxHeight:.infinity)
             }else if filtered.isEmpty{
-                ContentUnavailableView(search.isEmpty ? "Aucune entrée":"Aucun résultat",systemImage:"clock").frame(maxWidth:.infinity,maxHeight:.infinity)
+                ContentUnavailableView(search.isEmpty ? L10n.text("Aucune entrée", "No entries"):L10n.text("Aucun résultat", "No results"),systemImage:"clock").frame(maxWidth:.infinity,maxHeight:.infinity)
             }else{
                 List(filtered,selection:$selected){entry in timelineRow(entry).tag(entry.id)}
                     .listStyle(.inset)
@@ -62,7 +62,7 @@ struct TimelineView:View {
         }.padding(18)
     }
     private var searchBar:some View{
-        HStack{Image(systemName:"magnifyingglass").foregroundStyle(.secondary);TextField("Rechercher par commit, SHA ou auteur",text:$search).textFieldStyle(.plain);Spacer();Text("\(filtered.count) / \(entries.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)}.padding(12)
+        HStack{Image(systemName:"magnifyingglass").foregroundStyle(.secondary);TextField(L10n.text("Rechercher par commit, SHA ou auteur", "Search by commit, SHA or author"),text:$search).textFieldStyle(.plain);Spacer();Text("\(filtered.count) / \(entries.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)}.padding(12)
     }
     private func timelineRow(_ entry:TimelineEntry)->some View{
         HStack(alignment:.top,spacing:12){
@@ -78,11 +78,11 @@ struct TimelineView:View {
     }
     private var footer:some View{
         HStack(spacing:10){
-            Text("250 entrées maximum · lecture locale").font(.caption).foregroundStyle(.secondary)
+            Text(L10n.text("250 entrées maximum · lecture locale", "Up to 250 entries · local read")).font(.caption).foregroundStyle(.secondary)
             Spacer()
-            Button("Fermer"){dismiss()}.keyboardShortcut(.cancelAction)
-            Button("Inspecter le commit"){if let choice{onInspect(choice)}}.disabled(choice==nil)
-            if request.isRecovery{Button("Créer une branche de secours…"){if let choice{onRecover(choice)}}.buttonStyle(.borderedProminent).disabled(choice==nil || !canRecover)}
+            Button(L10n.text("Fermer", "Close")){dismiss()}.keyboardShortcut(.cancelAction)
+            Button(L10n.text("Inspecter le commit", "Inspect commit")){if let choice{onInspect(choice)}}.disabled(choice==nil)
+            if request.isRecovery{Button(L10n.text("Créer une branche de secours…", "Create backup branch…")){if let choice{onRecover(choice)}}.buttonStyle(.borderedProminent).disabled(choice==nil || !canRecover)}
         }.padding(14)
     }
 }

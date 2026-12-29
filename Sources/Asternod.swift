@@ -29,7 +29,7 @@ struct HistoryLine:Identifiable {
     let id:Int;let sha:String?;let shortSHA:String;let title:String;let author:String;let date:String;let refs:[String]
     init(_ c:GraphCommit,index:Int){
         id=index;sha=c.hash;shortSHA=c.short;title=c.subject;author=c.author;refs=c.refs
-        let formatter=RelativeDateTimeFormatter();formatter.locale=Locale(identifier:"fr_FR");formatter.unitsStyle = .short
+        let formatter=RelativeDateTimeFormatter();formatter.locale=L10n.locale;formatter.unitsStyle = .short
         date=formatter.localizedString(for:Date(timeIntervalSince1970:c.timestamp),relativeTo:Date())
     }
 }
@@ -64,7 +64,7 @@ struct FileKindIcon:View {
 }
 struct LineDelta:View {
     let adds:Int?;let deletes:Int?;var binary:Bool=false
-    var body:some View{if binary{Text("Binaire").font(.caption2).foregroundStyle(.secondary)}else if adds != nil || deletes != nil{HStack(spacing:6){if let a=adds,a>0{Text("+\(a)").foregroundStyle(successColor)};if let d=deletes,d>0{Text("−\(d)").foregroundStyle(.red)}}.font(.caption2.monospaced().weight(.medium))}}
+    var body:some View{if binary{Text(L10n.text("Binaire", "Binary")).font(.caption2).foregroundStyle(.secondary)}else if adds != nil || deletes != nil{HStack(spacing:6){if let a=adds,a>0{Text("+\(a)").foregroundStyle(successColor)};if let d=deletes,d>0{Text("−\(d)").foregroundStyle(.red)}}.font(.caption2.monospaced().weight(.medium))}}
 }
 struct BinaryExplanation:View{
     let raw:String;var generated:GeneratedArtifact?=nil;var kind:ChangeKind?=nil
@@ -73,11 +73,11 @@ struct BinaryExplanation:View{
         ScrollView{VStack(alignment:.leading,spacing:15){
             HStack(alignment:.top,spacing:14){
                 Image(systemName:generated == nil ? "doc.zipper":"gearshape.2.fill").font(.system(size:26,weight:.medium)).foregroundStyle(accent).frame(width:52,height:52).background(accent.opacity(0.10),in:RoundedRectangle(cornerRadius:12))
-                VStack(alignment:.leading,spacing:6){Text(generated?.title ?? "Fichier binaire").font(.title3.weight(.semibold));Text(generated?.explanation ?? "Ce fichier contient des données non textuelles. Git détecte qu’il a changé, mais ne peut pas afficher ses différences ligne par ligne.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
+                VStack(alignment:.leading,spacing:6){Text(generated?.title ?? L10n.text("Fichier binaire", "Binary file")).font(.title3.weight(.semibold));Text(generated?.explanation ?? L10n.text("Ce fichier contient des données non textuelles. Git détecte qu’il a changé, mais ne peut pas afficher ses différences ligne par ligne.", "This file contains non-text data. Git detects changes but cannot show a line-by-line diff.")).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
             }
-            if let kind{Label(kind == .untracked ? "Nouveau fichier local · pas dans le dépôt":kind == .added ? "Nouveau fichier":kind == .deleted ? "Fichier supprimé":"Fichier différent",systemImage:kind.symbol).foregroundStyle(kind.color).font(.subheadline.weight(.medium))}
-            if generated != nil{Label("En règle générale, ne pas inclure ce fichier dans un commit.",systemImage:"info.circle").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
-            if !raw.isEmpty{DisclosureGroup("Détails techniques Git",isExpanded:$details){Text(raw).font(.system(size:11,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(10)}.font(.caption.weight(.medium))}
+            if let kind{Label(kind == .untracked ? L10n.text("Nouveau fichier local · pas dans le dépôt", "New local file · not in repository"):kind == .added ? L10n.text("Nouveau fichier", "New file"):kind == .deleted ? L10n.text("Fichier supprimé", "Deleted file"):L10n.text("Fichier différent", "Changed file"),systemImage:kind.symbol).foregroundStyle(kind.color).font(.subheadline.weight(.medium))}
+            if generated != nil{Label(L10n.text("En règle générale, ne pas inclure ce fichier dans un commit.", "Generally, do not include this file in a commit."),systemImage:"info.circle").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
+            if !raw.isEmpty{DisclosureGroup(L10n.text("Détails techniques Git", "Git technical details"),isExpanded:$details){Text(raw).font(.system(size:11,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(10)}.font(.caption.weight(.medium))}
         }.frame(maxWidth:510,alignment:.leading).padding(22).frame(maxWidth:.infinity,alignment:.topLeading)}
     }
 }
@@ -98,12 +98,12 @@ struct DiffDisplay:View {
         VStack(spacing:0){
             if DiffExplanation.isBinary(diff){BinaryExplanation(raw:diff,generated:generated,kind:kind)}else{
             if source.contains(where:{$0.addition || $0.deletion || $0.context}){
-                HStack{DiffLegend(adds:source.filter(\.addition).count,removes:source.filter(\.deletion).count);Spacer();Picker("Affichage",selection:$split){Text("Unifié").tag(false);Text("Côte à côte").tag(true)}.labelsHidden().pickerStyle(.segmented).frame(width:190)}.padding(.horizontal,9).padding(.vertical,6);Divider()
+                HStack{DiffLegend(adds:source.filter(\.addition).count,removes:source.filter(\.deletion).count);Spacer();Picker(L10n.text("Affichage", "Display"),selection:$split){Text(L10n.text("Unifié", "Unified")).tag(false);Text(L10n.text("Côte à côte", "Side by side")).tag(true)}.labelsHidden().pickerStyle(.segmented).frame(width:190)}.padding(.horizontal,9).padding(.vertical,6);Divider()
             }
             if split && source.contains(where:{$0.addition || $0.deletion || $0.context}){
                 GeometryReader{geo in ScrollView{
                     let width=max(125,(geo.size.width-1)/2)
-                    LazyVStack(alignment:.leading,spacing:0){HStack(spacing:1){Text("AVANT").frame(width:width,alignment:.leading).foregroundStyle(.red);Text("APRÈS").frame(width:width,alignment:.leading).foregroundStyle(successColor)}.font(.caption2.weight(.semibold)).padding(.vertical,6).background(.bar)
+                    LazyVStack(alignment:.leading,spacing:0){HStack(spacing:1){Text(L10n.text("AVANT", "BEFORE")).frame(width:width,alignment:.leading).foregroundStyle(.red);Text(L10n.text("APRÈS", "AFTER")).frame(width:width,alignment:.leading).foregroundStyle(successColor)}.font(.caption2.weight(.semibold)).padding(.vertical,6).background(.bar)
                         ForEach(ReviewDiff.pairs(source)){r in
                             if let header=r.header{Text(header.isEmpty ? " ":header).font(.system(size:10,design:.monospaced)).foregroundStyle(header.hasPrefix("@@") ? accent:.secondary).padding(.horizontal,8).padding(.vertical,4).frame(maxWidth:.infinity,alignment:.leading).background(accent.opacity(header.hasPrefix("@@") ? 0.06:0))}
                             else{HStack(alignment:.top,spacing:1){diffCell(r.left,left:true,width:width);diffCell(r.right,left:false,width:width)}.background(Color.primary.opacity(0.07))}
@@ -152,12 +152,12 @@ struct ReviewContent:View{
     var body:some View{
         VStack(spacing:0){
             HStack(spacing:7){
-                ScrollView(.horizontal,showsIndicators:false){HStack(spacing:7){Button{filter=nil}label:{Text("Tous \(review.files.count)").font(.caption.weight(.semibold)).padding(.horizontal,8).padding(.vertical,5).background(filter==nil ? accent.opacity(0.16):Color.primary.opacity(0.045),in:Capsule()).foregroundStyle(filter==nil ? accent:.secondary)}.buttonStyle(.plain)
+                ScrollView(.horizontal,showsIndicators:false){HStack(spacing:7){Button{filter=nil}label:{Text(L10n.text("Tous \(review.files.count)", "All \(review.files.count)")).font(.caption.weight(.semibold)).padding(.horizontal,8).padding(.vertical,5).background(filter==nil ? accent.opacity(0.16):Color.primary.opacity(0.045),in:Capsule()).foregroundStyle(filter==nil ? accent:.secondary)}.buttonStyle(.plain)
                 ForEach(kinds,id:\.self){k in Button{filter=filter==k ? nil:k;if let filter,selected?.kind != filter,let first=review.files.first(where:{$0.kind==filter}){onSelect(first)}}label:{HStack(spacing:4){Image(systemName:k.symbol);Text(k.plural);Text("\(review.files.filter{$0.kind==k}.count)")}.font(.caption.weight(.medium)).padding(.horizontal,7).padding(.vertical,5).foregroundStyle(k.color).background(k.color.opacity(filter==k ? 0.22:0.09),in:Capsule())}.buttonStyle(.plain).help(k.plural)}
                 }};Spacer(minLength:4);LineDelta(adds:review.added,deletes:review.deleted)
             }.padding(.horizontal,12).padding(.vertical,7).background(.bar)
             Divider()
-            if review.files.isEmpty{ContentUnavailableView("Aucun fichier différent",systemImage:"checkmark.circle",description:Text("Les deux états contiennent les mêmes fichiers.")).frame(maxWidth:.infinity,maxHeight:.infinity)}
+            if review.files.isEmpty{ContentUnavailableView(L10n.text("Aucun fichier différent", "No changed files"),systemImage:"checkmark.circle",description:Text(L10n.text("Les deux états contiennent les mêmes fichiers.", "Both states contain the same files."))).frame(maxWidth:.infinity,maxHeight:.infinity)}
             else{ResizableSplit(axis:.horizontal,ratio:$reviewRatio,hideFirst:focusDiff,firstMin:225,secondMin:270,initial:0.36){
                 ScrollView {LazyVStack(alignment:.leading,spacing:8){ForEach(kinds.filter{filter==nil || $0==filter},id:\.self){kind in
                     let group=review.files.filter{$0.kind==kind}
@@ -170,7 +170,7 @@ struct ReviewContent:View{
                         HStack(spacing:8){FileKindIcon(kind:f.kind,size:31);VStack(alignment:.leading,spacing:3){Text(URL(fileURLWithPath:f.path).lastPathComponent).font(.headline).lineLimit(1);Text(f.oldPath.map{"\($0) → \(f.path)"} ?? f.path).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)};Spacer();Text(f.kind.title).font(.caption.weight(.semibold)).foregroundStyle(f.kind.color);LineDelta(adds:f.additions,deletes:f.deletions,binary:f.binary);FocusDiffButton(focused:$focusDiff)}.padding(10);Divider()
                         if f.binary {BinaryExplanation(raw:preview,generated:GeneratedArtifact.detect(f.path),kind:f.kind).id(f.id)}
                         else {DiffDisplay(diff:preview,kind:f.kind).id(f.id)}
-                    }else{VStack(spacing:8){Image(systemName:"doc.text.magnifyingglass").font(.system(size:30,weight:.ultraLight)).foregroundStyle(accent);Text("Choisissez un fichier").font(.headline);Text("Inspectez les lignes ajoutées et supprimées.").font(.caption).foregroundStyle(.secondary)}.frame(maxWidth:.infinity,maxHeight:.infinity)}
+                    }else{VStack(spacing:8){Image(systemName:"doc.text.magnifyingglass").font(.system(size:30,weight:.ultraLight)).foregroundStyle(accent);Text(L10n.text("Choisissez un fichier", "Choose a file")).font(.headline);Text(L10n.text("Inspectez les lignes ajoutées et supprimées.", "Inspect added and deleted lines.")).font(.caption).foregroundStyle(.secondary)}.frame(maxWidth:.infinity,maxHeight:.infinity)}
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }}
         }.onChange(of:review.target){_,_ in filter=nil}.onChange(of:review.base){_,_ in filter=nil}
@@ -186,22 +186,22 @@ struct PartialReviewPanel:View{
     var body:some View {
         VStack(spacing:0){
             HStack(spacing:8){
-                Image(systemName:"checkmark.square").foregroundStyle(accent);Text("Choisir les lignes").font(.caption.weight(.semibold))
+                Image(systemName:"checkmark.square").foregroundStyle(accent);Text(L10n.text("Choisir les lignes", "Choose lines")).font(.caption.weight(.semibold))
                 Spacer();Text("\(selected.count) / \(patch.selectable.count) lignes").font(.caption.monospaced()).foregroundStyle(.secondary)
-                Picker("Mode",selection:$compare){Text("Sélection").tag(false);Text("Comparer").tag(true)}.labelsHidden().pickerStyle(.segmented).frame(width:150)
+                Picker("Mode",selection:$compare){Text(L10n.text("Sélection", "Selection")).tag(false);Text(L10n.text("Comparer", "Compare")).tag(true)}.labelsHidden().pickerStyle(.segmented).frame(width:150)
             }.padding(.horizontal,10).padding(.vertical,7)
-            if !compare{HStack{DiffLegend(adds:patch.hunks.flatMap(\.lines).filter{$0.kind == .added}.count,removes:patch.hunks.flatMap(\.lines).filter{$0.kind == .removed}.count);Spacer();if lineNumbers{Text("Ancienne → nouvelle ligne").font(.caption2).foregroundStyle(.secondary)}}.padding(.horizontal,10).padding(.bottom,6)}
+            if !compare{HStack{DiffLegend(adds:patch.hunks.flatMap(\.lines).filter{$0.kind == .added}.count,removes:patch.hunks.flatMap(\.lines).filter{$0.kind == .removed}.count);Spacer();if lineNumbers{Text(L10n.text("Ancienne → nouvelle ligne", "Old → new line")).font(.caption2).foregroundStyle(.secondary)}}.padding(.horizontal,10).padding(.bottom,6)}
             Divider()
             if compare {DiffDisplay(diff:raw)}
             else{GeometryReader{geo in ScrollView([.vertical,.horizontal]){LazyVStack(alignment:.leading,spacing:0){ForEach(patch.hunks){h in
                 let all=h.selectable.isSubset(of:selected)
-                HStack(spacing:8){Button{toggleHunk(h)}label:{Image(systemName:all ? "checkmark.square.fill":"square").foregroundStyle(all ? accent:.secondary)}.buttonStyle(.plain).help("Sélectionner toutes les lignes du bloc")
-                    Text("Bloc \(hunksIndex(h)) · lignes \(h.newStart)–\(max(h.newStart,h.newStart+h.newCount-1))").font(.caption2.weight(.medium)).foregroundStyle(accent).help(h.title);Spacer(minLength:12)
-                    Button(staged ? "Désindexer le bloc":"Indexer le bloc"){onAction(h.selectable,staged ? .unstage:.stage)}.buttonStyle(.bordered).controlSize(.small).disabled(isBusy)
+                HStack(spacing:8){Button{toggleHunk(h)}label:{Image(systemName:all ? "checkmark.square.fill":"square").foregroundStyle(all ? accent:.secondary)}.buttonStyle(.plain).help(L10n.text("Sélectionner toutes les lignes du bloc", "Select all lines in block"))
+                    Text(L10n.text("Bloc \(hunksIndex(h)) · lignes \(h.newStart)–\(max(h.newStart,h.newStart+h.newCount-1))", "Block \(hunksIndex(h)) · lines \(h.newStart)–\(max(h.newStart,h.newStart+h.newCount-1))")).font(.caption2.weight(.medium)).foregroundStyle(accent).help(h.title);Spacer(minLength:12)
+                    Button(staged ? L10n.text("Désindexer le bloc", "Unstage block"):L10n.text("Indexer le bloc", "Stage block")){onAction(h.selectable,staged ? .unstage:.stage)}.buttonStyle(.bordered).controlSize(.small).disabled(isBusy)
                 }.frame(minWidth:max(0,geo.size.width-18),alignment:.leading).padding(.horizontal,9).padding(.vertical,6).background(accent.opacity(0.08))
                 ForEach(h.lines){l in
                     let chosen=selected.contains(l.id),color:Color=l.kind == .added ? successColor:l.kind == .removed ? .red:.secondary
-                    HStack(spacing:0){Group{if l.changed{Button{toggle(l.id)}label:{Image(systemName:chosen ? "checkmark.square.fill":"square").foregroundStyle(chosen ? accent:color)}.buttonStyle(.plain).help(chosen ? "Désélectionner la ligne":"Sélectionner la ligne")}else{Color.clear.frame(width:12,height:12)}}.frame(width:31)
+                    HStack(spacing:0){Group{if l.changed{Button{toggle(l.id)}label:{Image(systemName:chosen ? "checkmark.square.fill":"square").foregroundStyle(chosen ? accent:color)}.buttonStyle(.plain).help(chosen ? L10n.text("Désélectionner la ligne", "Deselect line"):L10n.text("Sélectionner la ligne", "Select line"))}else{Color.clear.frame(width:12,height:12)}}.frame(width:31)
                         if lineNumbers{Text(l.old.map(String.init) ?? "").frame(width:34,alignment:.trailing).foregroundStyle(.secondary)
                         Text(l.new.map(String.init) ?? "").frame(width:34,alignment:.trailing).foregroundStyle(.secondary)}
                         Text(String(l.kind.rawValue)).foregroundStyle(color).frame(width:17)
@@ -212,10 +212,10 @@ struct PartialReviewPanel:View{
             }}.frame(minWidth:geo.size.width,alignment:.leading).padding(.vertical,2)}}}
             Divider()
             HStack(spacing:8){
-                Button(selected == patch.selectable ? "Tout désélectionner":"Tout sélectionner"){selected = selected == patch.selectable ? []:patch.selectable}.buttonStyle(.borderless)
+                Button(selected == patch.selectable ? L10n.text("Tout désélectionner", "Deselect all"):L10n.text("Tout sélectionner", "Select all")){selected = selected == patch.selectable ? []:patch.selectable}.buttonStyle(.borderless)
                 Spacer(minLength:4)
-                if !staged {Button("Écarter…",role:.destructive){onAction(selected,.discard)}.disabled(selected.isEmpty || isBusy).help("Supprime définitivement les changements sélectionnés du fichier de travail après confirmation")}
-                Button{onAction(selected,staged ? .unstage:.stage)}label:{Label(staged ? "Désindexer \(selected.count) ligne(s)":"Indexer \(selected.count) ligne(s)",systemImage:staged ? "minus.circle":"plus.circle")}.buttonStyle(.borderedProminent).disabled(selected.isEmpty || isBusy)
+                if !staged {Button(L10n.text("Écarter…", "Discard…"),role:.destructive){onAction(selected,.discard)}.disabled(selected.isEmpty || isBusy).help(L10n.text("Supprime définitivement les changements sélectionnés du fichier de travail après confirmation", "Permanently discards selected working file changes after confirmation"))}
+                Button{onAction(selected,staged ? .unstage:.stage)}label:{Label(staged ? L10n.text("Désindexer \(selected.count) ligne(s)", "Unstage \(selected.count) line(s)"):"Indexer \(selected.count) ligne(s)",systemImage:staged ? "minus.circle":"plus.circle")}.buttonStyle(.borderedProminent).disabled(selected.isEmpty || isBusy)
             }.padding(9).background(.bar)
         }.onChange(of:raw){_,_ in selected=[]}
     }
@@ -268,8 +268,8 @@ struct ResizableSplit<First:View,Second:View>:View {
             if length>0{ratio=Double(next/length)}
         }.onEnded{_ in dragOrigin=nil})
         .onTapGesture(count:2){ratio=initial}
-        .help("Glisser pour redimensionner · double-clic pour réinitialiser")
-        .accessibilityLabel("Redimensionner les panneaux")
+        .help(L10n.text("Glisser pour redimensionner · double-clic pour réinitialiser", "Drag to resize · double-click to reset"))
+        .accessibilityLabel(L10n.text("Redimensionner les panneaux", "Resize panes"))
         .accessibilityValue("\(Int(ratio*100)) %")
         .accessibilityAdjustableAction{direction in
             let step=direction == .increment ? 0.05:-0.05
@@ -279,7 +279,7 @@ struct ResizableSplit<First:View,Second:View>:View {
 }
 struct FocusDiffButton:View{
     @Binding var focused:Bool
-    var body:some View{Button{withAnimation(.easeInOut(duration:0.14)){focused.toggle()}}label:{Label(focused ? "Réduire":"Agrandir",systemImage:focused ? "arrow.down.right.and.arrow.up.left":"arrow.up.left.and.arrow.down.right").font(.caption.weight(.medium))}.buttonStyle(.borderless).help(focused ? "Rétablir les panneaux": "Agrandir le fichier sur toute la fenêtre")}
+    var body:some View{Button{withAnimation(.easeInOut(duration:0.14)){focused.toggle()}}label:{Label(focused ? L10n.text("Réduire", "Minimize"):"Agrandir",systemImage:focused ? "arrow.down.right.and.arrow.up.left":"arrow.up.left.and.arrow.down.right").font(.caption.weight(.medium))}.buttonStyle(.borderless).help(focused ? L10n.text("Rétablir les panneaux", "Restore panes"): L10n.text("Agrandir le fichier sur toute la fenêtre", "Expand file to full window"))}
 }
 struct RepoSummary:Sendable {let branch:String;let changes:Int;let ahead:Int;let behind:Int}
 struct RepoEntry: Identifiable, Hashable { let path:String; var id:String{path}; var name:String{URL(fileURLWithPath:path).lastPathComponent} }
@@ -301,6 +301,7 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
     private var resolutionCompletion:((Bool,String)->Void)?
     @Published var loading=false
     @Published var message=""
+    @Published var completedCommitID:UUID?
     @Published var result=""
     @Published var failed=false
     @Published var pending:Pending?
@@ -324,7 +325,7 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
         refresh()
         refreshSummaries()
     }
-    var name:String { selected.map{URL(fileURLWithPath:$0).lastPathComponent} ?? "Aucun dépôt" }
+    var name:String { selected.map{URL(fileURLWithPath:$0).lastPathComponent} ?? L10n.text("Aucun dépôt", "No repository") }
     var sortedRepos:[RepoEntry]{repositoryOrder.ordered(repos.map(\.path)).map{RepoEntry(path:$0)}}
     func requestNavigation(_ action:ShortcutAction){guard !busy,!resolutionOpen,pending==nil else{return};navigationRequest=WorkspaceNavigationRequest(action:action)}
     func saveRepositoryOrder(){UserDefaults.standard.set(repositoryOrder.favorites,forKey:"favoriteRepos");UserDefaults.standard.set(repositoryOrder.recent,forKey:"recentRepos")}
@@ -334,7 +335,7 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
     func remove(_ path:String){guard !busy else{return}; repos.removeAll{$0.path==path};repositoryOrder.remove(path);saveRepositoryOrder();save();if selected==path{selected=repos.first?.path}}
     func chooseFolder(scan:Bool){
         guard !resolutionOpen else{return}
-        let panel=NSOpenPanel();panel.canChooseFiles=false;panel.canChooseDirectories=true;panel.allowsMultipleSelection = !scan;panel.prompt=scan ? "Rechercher" : "Ajouter";panel.message=scan ? "Sélectionnez un dossier contenant vos dépôts Git." : "Sélectionnez un dépôt local ou un worktree."
+        let panel=NSOpenPanel();panel.canChooseFiles=false;panel.canChooseDirectories=true;panel.allowsMultipleSelection = !scan;panel.prompt=scan ? "Rechercher" : L10n.text("Ajouter", "Add");panel.message=scan ? L10n.text("Sélectionnez un dossier contenant vos dépôts Git.", "Select a folder containing your Git repositories.") : L10n.text("Sélectionnez un dépôt local ou un worktree.", "Select a local repository or worktree.")
         NSApp.activate(ignoringOtherApps:true)
         panel.begin { response in
             guard response == .OK else{return}
@@ -343,25 +344,25 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
                 self.scanning=true
                 let roots=await Task.detached(priority:.userInitiated){ paths.flatMap{scan ? Git.discover($0,depth:3) : Git.topLevel($0).map{[$0]} ?? []} }.value
                 self.scanning=false
-                if roots.isEmpty {self.message="Aucun dépôt Git trouvé.";self.failed=true;return}
+                if roots.isEmpty {self.message=L10n.text("Aucun dépôt Git trouvé.", "No Git repository found.");self.failed=true;return}
                 let existing=Set(self.repos.map(\.path))
                 self.repos += Array(Set(roots)).filter{!existing.contains($0)}.sorted().map{RepoEntry(path:$0)}
                 self.save()
                 if self.selected == nil || !scan {self.selected=roots[0]}
-                self.message="\(roots.count) dépôt(s) détecté(s).";self.failed=false
+                self.message=L10n.text("\(roots.count) dépôt(s) détecté(s).", "\(roots.count) repository(s) detected.");self.failed=false
             }
         }
     }
     func chooseInitFolder(){
         guard !busy,!resolutionOpen,pending==nil else{return}
-        let panel=NSOpenPanel();panel.canChooseDirectories=true;panel.canChooseFiles=false;panel.canCreateDirectories=true;panel.prompt="Initialiser";panel.message="Choisissez un dossier qui ne fait pas encore partie d’un dépôt Git. Asternod y créera uniquement les métadonnées Git."
+        let panel=NSOpenPanel();panel.canChooseDirectories=true;panel.canChooseFiles=false;panel.canCreateDirectories=true;panel.prompt="Initialiser";panel.message=L10n.text("Choisissez un dossier qui ne fait pas encore partie d’un dépôt Git. Asternod y créera uniquement les métadonnées Git.", "Choose a folder outside an existing Git repository. Asternod will only create Git metadata there.")
         panel.begin{response in
             guard response == .OK,let path=panel.url?.path else{return}
             Task{ @MainActor in
-                guard !self.busy else{return};self.busy=true;self.message="Initialisation Git…"
+                guard !self.busy else{return};self.busy=true;self.message=L10n.text("Initialisation Git…", "Initializing Git…")
                 let result=await Task.detached(priority:.userInitiated){Result{try GitInit.execute(path)}}.value
                 self.busy=false
-                switch result{case .success(let root):self.select(root);self.message="Dépôt initialisé.";self.failed=false
+                switch result{case .success(let root):self.select(root);self.message=L10n.text("Dépôt initialisé.", "Repository initialized.");self.failed=false
                 case .failure(let e):self.message=e.localizedDescription;self.failed=true}
             }
         }
@@ -399,10 +400,10 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
         Task { @MainActor in
             guard pending?.id==p.id else{return}
             let alert=NSAlert();alert.messageText=p.title
-            alert.informativeText=p.detail+"\n\nDépôt : "+URL(fileURLWithPath:p.repo).lastPathComponent+" · "+p.branch
+            alert.informativeText=p.detail+L10n.text("\n\nDépôt : ", "\n\nRepository: ")+URL(fileURLWithPath:p.repo).lastPathComponent+" · "+p.branch
             alert.alertStyle=p.dangerous ? .warning:.informational
             let confirm=alert.addButton(withTitle:"Confirmer")
-            let cancel=alert.addButton(withTitle:"Annuler");cancel.keyEquivalent="\u{1b}"
+            let cancel=alert.addButton(withTitle:L10n.text("Annuler", "Cancel"));cancel.keyEquivalent="\u{1b}"
             if p.dangerous{confirm.keyEquivalent=""}
             NSApp.activate(ignoringOtherApps:true)
             let response=alert.runModal()
@@ -416,23 +417,23 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
         perform(Pending(repo:repo,branch:s.branch,head:s.head,title:title,detail:"",args:args,clean:clean,noOperation:noOperation,dangerous:false,expectedIndex:nil,conflictStagePath:conflictStagePath))
     }
     func perform(_ p:Pending){
-        guard !busy,selected==p.repo else{if p.conflictAction != nil{let completion=resolutionCompletion;resolutionCompletion=nil;completion?(false,"Le dépôt a changé.")};return}
+        guard !busy,selected==p.repo else{if p.conflictAction != nil{let completion=resolutionCompletion;resolutionCompletion=nil;completion?(false,L10n.text("Le dépôt a changé.", "The repository has changed."))};return}
         pending=nil;busy=true;revision+=1;loading=false;message=p.title+"…";failed=false;result=""
         Task {
             let response = await Task.detached(priority:.userInitiated){ () -> GitOutput in
                 do {
-                    guard Git.topLevel(p.repo)==p.repo else {throw GitFailure(message:"Le chemin du dépôt a changé. Réajoutez-le.")}
+                    guard Git.topLevel(p.repo)==p.repo else {throw GitFailure(message:L10n.text("Le chemin du dépôt a changé. Réajoutez-le.", "The repository path has changed. Add it again."))}
                     let now=try GitSnapshot.load(p.repo)
-                    guard now.branch==p.branch,now.head==p.head else {throw GitFailure(message:"La branche ou HEAD a changé depuis votre sélection (autre outil Git). Actualisez avant de recommencer.")}
-                    if let expected=p.expectedIndex, now.indexSummary != expected {throw GitFailure(message:"L’index a changé depuis la préparation du commit. Vérifiez à nouveau les fichiers indexés.")}
-                    if p.clean && now.dirty {throw GitFailure(message:"Le dépôt contient des changements. Faites un commit ou un stash avant cette opération.")}
-                    if p.noOperation && !now.operation.isEmpty {throw GitFailure(message:"Une opération \(now.operation) est déjà en cours. Terminez-la ou annulez-la d'abord.")}
+                    guard now.branch==p.branch,now.head==p.head else {throw GitFailure(message:L10n.text("La branche ou HEAD a changé depuis votre sélection (autre outil Git). Actualisez avant de recommencer.", "The branch or HEAD changed since selection (another Git tool). Refresh before retrying."))}
+                    if let expected=p.expectedIndex, now.indexSummary != expected {throw GitFailure(message:L10n.text("L’index a changé depuis la préparation du commit. Vérifiez à nouveau les fichiers indexés.", "The index changed since commit preparation. Review the staged files again."))}
+                    if p.clean && now.dirty {throw GitFailure(message:L10n.text("Le dépôt contient des changements. Faites un commit ou un stash avant cette opération.", "The repository has changes. Commit or stash them before continuing."))}
+                    if p.noOperation && !now.operation.isEmpty {throw GitFailure(message:L10n.text("Une opération \(now.operation) est déjà en cours. Terminez-la ou annulez-la d'abord.", "A \(now.operation) operation is already in progress. Finish or abort it first."))}
                     if let request=p.partial {return try GitPartial.apply(p.repo,request:request)}
                     if let request=p.discard {return try GitDiscard.apply(p.repo,request:request)}
                     if let request=p.stashAction {return try GitSafety.applyStash(p.repo,action:request)}
                     if let request=p.conflictAction {return try GitConflict.apply(p.repo,resolution:request)}
                     if let request=p.interactiveRebase {return try GitInteractiveRebase.execute(p.repo,plan:request)}
-                    if p.args==["add","-A"] && now.conflicts>0 {throw GitFailure(message:"Résolvez chaque fichier en conflit avant de tout indexer.")}
+                    if p.args==["add","-A"] && now.conflicts>0 {throw GitFailure(message:L10n.text("Résolvez chaque fichier en conflit avant de tout indexer.", "Resolve each conflicting file before staging everything."))}
                     if let path=p.conflictStagePath {try GitConflict.validateManualStage(p.repo,path:path)}
 
                     return Git.run(p.repo,p.args)
@@ -440,14 +441,15 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
             }.value
             self.busy=false;self.failed = !response.ok
             self.result=response.trimmed
-            self.message=response.ok ? "\(p.title) : terminé." : "\(p.title) : à vérifier."
+            if WorkspaceActions.didFinishCommit(args:p.args,status:response.status){self.completedCommitID=UUID()}
+            self.message=response.ok ? L10n.text("\(p.title) : terminé.", "\(p.title): complete.") : L10n.text("\(p.title) : à vérifier.", "\(p.title): review required.")
             self.refresh()
             if p.conflictAction != nil{let completion=self.resolutionCompletion;self.resolutionCompletion=nil;completion?(response.ok,response.trimmed)}
         }
     }
     func fetch(){immediate(title:"Fetch",args:["fetch","--all","--prune"],noOperation:false)}
-    func pull(rebase:Bool=false){guard let s=snapshot,!s.upstream.isEmpty else {message="Aucune branche amont configurée.";failed=true;return}
-        proposal(title:rebase ? "Pull avec rebase" : "Pull (fast-forward)",detail:"Mettre à jour \(s.branch) depuis \(s.upstream). Aucun merge implicite.",args:rebase ? ["pull","--rebase","--no-autostash"] : ["pull","--ff-only"],clean:true)}
+    func pull(rebase:Bool=false){guard let s=snapshot,!s.upstream.isEmpty else {message=L10n.text("Aucune branche amont configurée.", "No upstream branch configured.");failed=true;return}
+        proposal(title:rebase ? L10n.text("Pull avec rebase", "Pull with rebase") : "Pull (fast-forward)",detail:L10n.text("Mettre à jour \(s.branch) depuis \(s.upstream). Aucun merge implicite.", "Update \(s.branch) from \(s.upstream). No implicit merge."),args:rebase ? ["pull","--rebase","--no-autostash"] : ["pull","--ff-only"],clean:true)}
     func push(force:Bool=false){
         guard let s=snapshot else{return}
         do {
@@ -455,42 +457,42 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
             let refspec=s.upstream.isEmpty ? "refs/heads/\(s.branch):\(ref)" : "\(s.head):\(ref)"
             var args=["push","--porcelain"]
             if force {
-                guard WorkspaceActions.canLease(s) else{throw GitFailure(message:"Push forcé indisponible sur cette branche. Un upstream avec une référence connue est obligatoire ; les branches principales sont protégées.")}
+                guard WorkspaceActions.canLease(s) else{throw GitFailure(message:L10n.text("Push forcé indisponible sur cette branche. Un upstream avec une référence connue est obligatoire ; les branches principales sont protégées.", "Force push unavailable on this branch. An upstream with a known reference is required; main branches are protected."))}
                 args.append("--force-with-lease=\(ref):\(s.fetchedHead)")
             } else if s.upstream.isEmpty {args.append("--set-upstream")}
             args += [remote,refspec]
-            proposal(title:force ? "Push forcé protégé (avec lease)" : "Push", detail:"\(s.branch) → \(remote)/\(ref.replacingOccurrences(of:"refs/heads/",with:""))"+(force ? "\nRéécrit l’historique distant uniquement si sa référence correspond encore à celle observée.":"\nSeule cette branche sera envoyée."),args:args,dangerous:force)
+            proposal(title:force ? L10n.text("Push forcé protégé (avec lease)", "Protected force push (with lease)") : "Push", detail:"\(s.branch) → \(remote)/\(ref.replacingOccurrences(of:"refs/heads/",with:""))"+(force ? "\nRéécrit l’historique distant uniquement si sa référence correspond encore à celle observée.":"\nSeule cette branche sera envoyée."),args:args,dangerous:force)
         }catch {message=error.localizedDescription;failed=true}
     }
     func startInteractiveRebase(_ plan:InteractiveRebasePlan){
         guard let repo=selected,let s=snapshot,!busy,!resolutionOpen,pending==nil,
               plan.repo==repo,plan.head==s.head,plan.branch==s.branch,
               plan.expectedIndex==s.indexSummary,!s.dirty,s.operation.isEmpty,s.conflicts==0 else{
-            message="Le dépôt a changé depuis la préparation du rebase. Réouvrez le plan.";failed=true;return
+            message=L10n.text("Le dépôt a changé depuis la préparation du rebase. Réouvrez le plan.", "The repository changed since rebase preparation. Reopen the plan.");failed=true;return
         }
-        present(Pending(repo:repo,branch:s.branch,head:s.head,title:"Rebase interactif",detail:plan.confirmationDetail,args:[],clean:true,noOperation:true,dangerous:true,expectedIndex:plan.expectedIndex,interactiveRebase:plan))
+        present(Pending(repo:repo,branch:s.branch,head:s.head,title:L10n.text("Rebase interactif", "Interactive rebase"),detail:plan.confirmationDetail,args:[],clean:true,noOperation:true,dangerous:true,expectedIndex:plan.expectedIndex,interactiveRebase:plan))
     }
     func switchBranch(_ b:GitBranch){
-        proposal(title:"Changer de branche",detail:"Aller sur \(b.name). En présence de changements, Git ne sera pas lancé : faites d’abord un commit ou un stash.",args:b.remote ? ["switch","--track","--",b.name] : ["switch","--",b.name],clean:true)
+        proposal(title:L10n.text("Changer de branche", "Switch branch"),detail:L10n.text("Aller sur \(b.name). En présence de changements, Git ne sera pas lancé : faites d’abord un commit ou un stash.", "Switch to \(b.name). If changes exist, Git will not run: commit or stash first."),args:b.remote ? ["switch","--track","--",b.name] : ["switch","--",b.name],clean:true)
     }
-    func newBranch(_ name:String){guard !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return};proposal(title:"Créer une branche",detail:"Créer et sélectionner \(name) depuis HEAD.",args:["switch","-c",name],clean:true)}
-    func rebase(_ name:String){proposal(title:"Rebase",detail:"Réappliquer les commits de la branche actuelle sur \(name). En cas de conflit, vous pourrez continuer ou annuler.",args:["rebase","--no-autostash","--",name],clean:true,dangerous:true)}
-    func merge(_ name:String){proposal(title:"Merge",detail:"Fusionner \(name) dans la branche actuelle.",args:["merge","--no-edit","--",name],clean:true)}
-    func stash(_ name:String){proposal(title:"Créer un stash",detail:"Mettre de côté les modifications suivies et non suivies. Les fichiers ignorés ne sont pas inclus.",args:["stash","push","-u","-m",name.isEmpty ? "Asternod":name])}
+    func newBranch(_ name:String){guard !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return};proposal(title:L10n.text("Créer une branche", "Create branch"),detail:L10n.text("Créer et sélectionner \(name) depuis HEAD.", "Create and switch to \(name) from HEAD."),args:["switch","-c",name],clean:true)}
+    func rebase(_ name:String){proposal(title:"Rebase",detail:L10n.text("Réappliquer les commits de la branche actuelle sur \(name). En cas de conflit, vous pourrez continuer ou annuler.", "Replay current branch commits onto \(name). If conflicts occur, continue or abort."),args:["rebase","--no-autostash","--",name],clean:true,dangerous:true)}
+    func merge(_ name:String){proposal(title:"Merge",detail:L10n.text("Fusionner \(name) dans la branche actuelle.", "Merge \(name) into the current branch."),args:["merge","--no-edit","--",name],clean:true)}
+    func stash(_ name:String){proposal(title:L10n.text("Créer un stash", "Create stash"),detail:L10n.text("Mettre de côté les modifications suivies et non suivies. Les fichiers ignorés ne sont pas inclus.", "Stash tracked and untracked changes. Ignored files are excluded."),args:["stash","push","-u","-m",name.isEmpty ? "Asternod":name])}
     func apply(_ st:GitStash,pop:Bool){
         guard let repo=selected,let s=snapshot,!busy,pending==nil else{return}
         let action=StashAction(stash:st,pop:pop)
-        present(Pending(repo:repo,branch:s.branch,head:s.head,title:pop ? "Stash pop":"Appliquer le stash",detail:st.message+"\n"+(pop ? "Le stash sera retiré uniquement si son application réussit et si sa référence n’a pas changé.":"Le stash reste disponible."),args:[],clean:true,noOperation:true,dangerous:pop,expectedIndex:nil,stashAction:action))
+        present(Pending(repo:repo,branch:s.branch,head:s.head,title:pop ? "Stash pop":L10n.text("Appliquer le stash", "Apply stash"),detail:st.message+"\n"+(pop ? L10n.text("Le stash sera retiré uniquement si son application réussit et si sa référence n’a pas changé.", "The stash will be dropped only if it applies successfully and its reference is unchanged."):"Le stash reste disponible."),args:[],clean:true,noOperation:true,dangerous:pop,expectedIndex:nil,stashAction:action))
     }
     func stage(_ f:GitFile){immediate(title:"Indexer \(f.path)",args:GitSafety.stageArgs(f),conflictStagePath:f.conflict ? f.path:nil)}
-    func unstage(_ f:GitFile){immediate(title:"Désindexer \(f.path)",args:GitSafety.unstageArgs(f,unborn:snapshot?.head.isEmpty == true))}
-    func stageAll(){guard snapshot?.conflicts==0 else{message="Résolvez les fichiers en conflit individuellement.";failed=true;return};proposal(title:"Tout indexer",detail:"Indexer toutes les modifications et les fichiers non suivis du dépôt, y compris les caches locaux visibles. Vérifiez la liste avant le commit.",args:["add","-A"],noOperation:false)}
-    func commit(_ input:CommitMessage){guard input.isValid,let s=snapshot,s.files.contains(where:\.staged),s.conflicts==0,s.operation.isEmpty else{return};proposal(title:"Commit",detail:"Seuls les fichiers indexés seront inclus.\n\n"+input.text,args:input.arguments)}
+    func unstage(_ f:GitFile){immediate(title:L10n.text("Désindexer \(f.path)", "Unstage \(f.path)"),args:GitSafety.unstageArgs(f,unborn:snapshot?.head.isEmpty == true))}
+    func stageAll(){guard snapshot?.conflicts==0 else{message=L10n.text("Résolvez les fichiers en conflit individuellement.", "Resolve conflicting files individually.");failed=true;return};proposal(title:L10n.text("Tout indexer", "Stage all"),detail:L10n.text("Indexer toutes les modifications et les fichiers non suivis du dépôt, y compris les caches locaux visibles. Vérifiez la liste avant le commit.", "Stage all changes and untracked repository files, including visible local caches. Review the list before committing."),args:["add","-A"],noOperation:false)}
+    func commit(_ input:CommitMessage){guard input.isValid,let s=snapshot,s.files.contains(where:\.staged),s.conflicts==0,s.operation.isEmpty else{return};proposal(title:"Commit",detail:L10n.text("Seuls les fichiers indexés seront inclus.\n\n", "Only staged files will be included.\n\n")+input.text,args:input.arguments)}
     func applyPartial(file:GitFile,raw:String,selected:Set<Int>,action:PartialAction){
         guard let repo=selectedPathForPartial(),let s=snapshot,!busy,!selected.isEmpty,s.operation.isEmpty,!file.conflict,!file.untracked,file.oldPath==nil else{return}
         guard pending==nil else{return}
         let request=PartialRequest(path:file.path,raw:raw,selected:selected,action:action)
-        let p=Pending(repo:repo,branch:s.branch,head:s.head,title:action.title,detail:"\(selected.count) ligne(s) sélectionnée(s) dans \(file.path). Cette action retire ces modifications non indexées du fichier de travail ; elle ne touche pas les modifications déjà indexées et ne peut pas être annulée par Git.",args:[],clean:false,noOperation:true,dangerous:action == .discard,expectedIndex:nil,partial:request)
+        let p=Pending(repo:repo,branch:s.branch,head:s.head,title:action.title,detail:L10n.text("\(selected.count) ligne(s) sélectionnée(s) dans \(file.path). Cette action retire ces modifications non indexées du fichier de travail ; elle ne touche pas les modifications déjà indexées et ne peut pas être annulée par Git.", "\(selected.count) selected line(s) in \(file.path). This removes unstaged changes from the working file; staged changes are unaffected and Git cannot undo this."),args:[],clean:false,noOperation:true,dangerous:action == .discard,expectedIndex:nil,partial:request)
         if action == .discard{present(p)}else{perform(p)}
     }
     func discardFile(_ f:GitFile,mode:DiscardMode){
@@ -502,9 +504,9 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
             guard selected==repo else{return}
             switch value{
             case .success(let request):
-                guard request.head==s.head else{message="HEAD a changé. Actualisez le dépôt.";failed=true;refresh();return}
-                let title=f.untracked ? "Mettre le fichier à la Corbeille" : mode == .all ? "Abandonner toutes les modifications du fichier" : "Abandonner les modifications du fichier"
-                let detail=f.untracked ? "Déplacer uniquement \(f.path) vers la Corbeille macOS. Le fichier n’est pas suivi par Git ; vous pourrez le restaurer depuis la Corbeille." : mode == .all ? "Restaurer \(f.path) depuis HEAD. Toutes ses modifications, indexées et non indexées, seront perdues. Aucun autre fichier ne sera modifié." : "Restaurer \(f.path) depuis l’index. Ses modifications non indexées seront perdues ; les changements indexés resteront intacts."
+                guard request.head==s.head else{message=L10n.text("HEAD a changé. Actualisez le dépôt.", "HEAD changed. Refresh the repository.");failed=true;refresh();return}
+                let title=f.untracked ? L10n.text("Mettre le fichier à la Corbeille", "Move file to Trash") : mode == .all ? L10n.text("Abandonner toutes les modifications du fichier", "Discard all file changes") : L10n.text("Abandonner les modifications du fichier", "Discard file changes")
+                let detail=f.untracked ? L10n.text("Déplacer uniquement \(f.path) vers la Corbeille macOS. Le fichier n’est pas suivi par Git ; vous pourrez le restaurer depuis la Corbeille.", "Move only \(f.path) to macOS Trash. The file is untracked and can be restored from Trash.") : mode == .all ? L10n.text("Restaurer \(f.path) depuis HEAD. Toutes ses modifications, indexées et non indexées, seront perdues. Aucun autre fichier ne sera modifié.", "Restore \(f.path) from HEAD. All staged and unstaged changes will be lost. No other file will be modified.") : L10n.text("Restaurer \(f.path) depuis l’index. Ses modifications non indexées seront perdues ; les changements indexés resteront intacts.", "Restore \(f.path) from the index. Unstaged changes will be lost; staged changes remain intact.")
                 present(Pending(repo:repo,branch:s.branch,head:s.head,title:title,detail:detail,args:[],clean:false,noOperation:true,dangerous:true,expectedIndex:nil,discard:request))
             case .failure(let e):message=e.localizedDescription;failed=true;refresh()
             }
@@ -513,21 +515,21 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
     private func selectedPathForPartial()->String?{selected}
     func resolveConflict(_ resolution:ConflictResolution,completion:@escaping(Bool,String)->Void){
         let old=resolution.snapshot
-        guard let repo=selected,repo==old.repo,let s=snapshot,!busy,pending==nil,s.branch==old.branch,s.head==old.head else{completion(false,"Le dépôt ou HEAD a changé. Réouvrez le conflit.");return}
+        guard let repo=selected,repo==old.repo,let s=snapshot,!busy,pending==nil,s.branch==old.branch,s.head==old.head else{completion(false,L10n.text("Le dépôt ou HEAD a changé. Réouvrez le conflit.", "The repository or HEAD changed. Reopen the conflict."));return}
         resolutionCompletion=completion
-        present(Pending(repo:repo,branch:s.branch,head:s.head,title:"Enregistrer la résolution",detail:"Enregistrer et indexer uniquement "+old.file.path+".\nLa fusion ou le rebase restera en cours jusqu’à votre validation explicite.",args:[],clean:false,noOperation:false,dangerous:true,expectedIndex:nil,conflictAction:resolution))
+        present(Pending(repo:repo,branch:s.branch,head:s.head,title:L10n.text("Enregistrer la résolution", "Save resolution"),detail:"Enregistrer et indexer uniquement "+old.file.path+".\nLa fusion ou le rebase restera en cours jusqu’à votre validation explicite.",args:[],clean:false,noOperation:false,dangerous:true,expectedIndex:nil,conflictAction:resolution))
     }
     func recoverCommit(_ entry:TimelineEntry,repo:String){
         guard selected==repo,let s=snapshot,!busy,s.operation.isEmpty,pending==nil else{return}
         let name=GitTimeline.recoveryName(entry.commit.hash)
-        proposal(title:"Récupérer le commit",detail:"Créer la branche locale "+name+" au commit "+entry.commit.short+".\nLa branche actuelle, l’index et les fichiers resteront inchangés.",args:["branch","--",name,entry.commit.hash])
+        proposal(title:L10n.text("Récupérer le commit", "Recover commit"),detail:"Créer la branche locale "+name+" au commit "+entry.commit.short+".\nLa branche actuelle, l’index et les fichiers resteront inchangés.",args:["branch","--",name,entry.commit.hash])
     }
     func resume(abort:Bool){guard let op=snapshot?.operation,!op.isEmpty else{return}
-        proposal(title:abort ? "Annuler \(op)":"Continuer \(op)",detail:abort ? "Git abandonnera l’opération en cours. Les résolutions de conflit effectuées pendant l’opération peuvent être perdues.":"Poursuivre après avoir résolu et indexé les conflits.",args:[op,abort ? "--abort":"--continue"],noOperation:false,dangerous:abort)}
+        proposal(title:abort ? "Annuler \(op)":"Continuer \(op)",detail:abort ? L10n.text("Git abandonnera l’opération en cours. Les résolutions de conflit effectuées pendant l’opération peuvent être perdues.", "Git will abort the current operation. Conflict resolutions made during it may be lost."):L10n.text("Poursuivre après avoir résolu et indexé les conflits.", "Continue after resolving and staging conflicts."),args:[op,abort ? "--abort":"--continue"],noOperation:false,dangerous:abort)}
 }
 
 struct Badge:View {let title:String;let color:Color;var body:some View{Text(title).font(.caption.monospaced().weight(.semibold)).padding(.horizontal,7).padding(.vertical,4).background(color.opacity(0.13),in:Capsule()).foregroundStyle(color)}}
-struct RepoRow:View {let repo:RepoEntry;let summary:RepoSummary?;var body:some View{HStack(spacing:10){Image(systemName:"folder").foregroundStyle(.secondary);VStack(alignment:.leading,spacing:3){Text(repo.name).lineLimit(1);Text(summary?.branch.isEmpty == false ? summary!.branch : repo.path.replacingOccurrences(of:FileManager.default.homeDirectoryForCurrentUser.path,with:"~")).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)};Spacer(minLength:2);if let s=summary {if s.changes>0{Text("\(s.changes)").font(.caption2.monospaced().weight(.medium)).foregroundStyle(.orange).help("Modifications locales")};if s.ahead>0 || s.behind>0{Text("↑\(s.ahead) ↓\(s.behind)").font(.caption2.monospaced()).foregroundStyle(accent).help("Commits par rapport à la dernière référence distante")};if s.changes==0 && s.ahead==0 && s.behind==0{Circle().fill(accent.opacity(0.7)).frame(width:5,height:5)}}}.padding(.vertical,4)}}
+struct RepoRow:View {let repo:RepoEntry;let summary:RepoSummary?;var body:some View{HStack(spacing:10){Image(systemName:"folder").foregroundStyle(.secondary);VStack(alignment:.leading,spacing:3){Text(repo.name).lineLimit(1);Text(summary?.branch.isEmpty == false ? summary!.branch : repo.path.replacingOccurrences(of:FileManager.default.homeDirectoryForCurrentUser.path,with:"~")).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)};Spacer(minLength:2);if let s=summary {if s.changes>0{Text("\(s.changes)").font(.caption2.monospaced().weight(.medium)).foregroundStyle(.orange).help(L10n.text("Modifications locales", "Local changes"))};if s.ahead>0 || s.behind>0{Text("↑\(s.ahead) ↓\(s.behind)").font(.caption2.monospaced()).foregroundStyle(accent).help(L10n.text("Commits par rapport à la dernière référence distante", "Commits relative to last known remote reference"))};if s.changes==0 && s.ahead==0 && s.behind==0{Circle().fill(accent.opacity(0.7)).frame(width:5,height:5)}}}.padding(.vertical,4)}}
 private struct AdvancedPanelRequest:Identifiable {
     enum Kind {
         case rebase(GitSnapshot,String?)
@@ -544,6 +546,7 @@ private enum AdvancedPanelAction {
 }
 enum WorkspaceTab:String,CaseIterable,Identifiable {case changes="Modifications",branches="Branches",history="Historique",stash="Stash",worktrees="Worktrees";var id:String{rawValue};var icon:String{switch self{case .changes:return "doc.text";case .branches:return "arrow.triangle.branch";case .history:return "point.topleft.down.to.point.bottomright.curvepath";case .stash:return "tray.full";case .worktrees:return "square.stack"}}}
 struct WorkspaceView:View {
+    @AppStorage(L10n.storageKey) private var interfaceLanguage=InterfaceLanguage.french
     @ObservedObject var store:Workspace
     @State private var tab:WorkspaceTab = .changes
     @State private var filter=""
@@ -630,6 +633,8 @@ struct WorkspaceView:View {
     @State private var conflictVisibility:NavigationSplitViewVisibility = .all
 
     var body:some View {
+        let _ = interfaceLanguage
+
         NavigationSplitView(columnVisibility:$visibility) {
             navigationRail.disabled(conflictRequest != nil)
                 .navigationSplitViewColumnWidth(min:195,ideal:235,max:390)
@@ -652,10 +657,10 @@ struct WorkspaceView:View {
             VStack(alignment:.leading,spacing:0){
                 header
                 if let s=store.snapshot {
-                    if !s.operation.isEmpty || s.conflicts>0 { HStack(spacing:12){Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange);VStack(alignment:.leading,spacing:3){Text(s.operation.isEmpty ? "Conflits à résoudre" : "\(s.operation.capitalized) en cours").font(.subheadline.weight(.semibold));Text(s.conflicts>0 ? "\(s.conflicts) fichier(s) en conflit · résoudre puis indexer" : "Les conflits sont résolus. Vous pouvez continuer.").font(.caption).foregroundStyle(.secondary)};Spacer();Button("Voir les fichiers"){selectWorking()};if !s.operation.isEmpty{Button("Annuler"){store.resume(abort:true)}.disabled(store.busy);Button("Continuer"){store.resume(abort:false)}.buttonStyle(.borderedProminent).disabled(s.conflicts>0 || store.busy)}}.padding(12).background(Color.orange.opacity(0.09),in:RoundedRectangle(cornerRadius:10)).padding(.horizontal,18).padding(.top,10) }
+                    if !s.operation.isEmpty || s.conflicts>0 { HStack(spacing:12){Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange);VStack(alignment:.leading,spacing:3){Text(s.operation.isEmpty ? L10n.text("Conflits à résoudre", "Conflicts to resolve") : "\(s.operation.capitalized) en cours").font(.subheadline.weight(.semibold));Text(s.conflicts>0 ? L10n.text("\(s.conflicts) fichier(s) en conflit · résoudre puis indexer", "\(s.conflicts) conflicting file(s) · resolve then stage") : L10n.text("Les conflits sont résolus. Vous pouvez continuer.", "Conflicts are resolved. You can continue.")).font(.caption).foregroundStyle(.secondary)};Spacer();Button(L10n.text("Voir les fichiers", "Show files")){selectWorking()};if !s.operation.isEmpty{Button(L10n.text("Annuler", "Cancel")){store.resume(abort:true)}.disabled(store.busy);Button(L10n.text("Continuer", "Continue")){store.resume(abort:false)}.buttonStyle(.borderedProminent).disabled(s.conflicts>0 || store.busy)}}.padding(12).background(Color.orange.opacity(0.09),in:RoundedRectangle(cornerRadius:10)).padding(.horizontal,18).padding(.top,10) }
                     Divider()
                     unifiedWorkspace(s)
-                }else{ContentUnavailableView(store.loading ? "Chargement…" : "Choisissez un dépôt",systemImage:"arrow.triangle.branch",description:Text(store.loading ? "Lecture de l'état Git local." : "Ajoutez un dossier Git ou sélectionnez un dépôt à gauche.")).frame(maxWidth:.infinity,maxHeight:.infinity)}
+                }else{ContentUnavailableView(store.loading ? L10n.text("Chargement…", "Loading…") : L10n.text("Choisissez un dépôt", "Choose a repository"),systemImage:"arrow.triangle.branch",description:Text(store.loading ? L10n.text("Lecture de l'état Git local.", "Reading local Git state.") : L10n.text("Ajoutez un dossier Git ou sélectionnez un dépôt à gauche.", "Add a Git folder or choose a repository on the left."))).frame(maxWidth:.infinity,maxHeight:.infinity)}
                 Divider();footer
             }.frame(minWidth:840,minHeight:590)
             }
@@ -707,7 +712,7 @@ struct WorkspaceView:View {
         .onChange(of:tab){_,_ in if focusDiff{focusDiff=false};reviewFilter=nil}
         .onChange(of:store.selected){old,new in if let old{commitDrafts[old]=(commitText,commitBody)}; if conflictRequest != nil{closeConflict()};repoPicker=false;showDiff=false;reviewFilter=nil;graphToken=UUID();graphResult=nil;graphLoading=false;graphError="";graphLimit=pageSize;graphSearch="";graphCursor = -1;graphTarget=nil;focusDiff=false;file=nil;diff="";lastDiffKey="";commitText=new.flatMap{commitDrafts[$0]?.title} ?? "";commitBody=new.flatMap{commitDrafts[$0]?.body} ?? "";workingFilter="";selectedCommit=nil;selectedHistory=nil;commitReview=nil;selectedCommitFile=nil;commitPreview="";commitError="";selectedBranch=nil;branchReview=nil;branchFile=nil;branchPreview="";branchError="";tab = .changes}
         .onChange(of:store.refreshed){_,_ in if let f=file {if let updated=store.snapshot?.files.first(where:{$0.path==f.path}){if !f.staged && updated.staged && !updated.unstaged{diffStaged=true};if f.staged && !updated.staged && updated.unstaged{diffStaged=false};file=updated;loadDiff(updated)}else{file=nil;diff="";if tab == .changes{focusDiff=false;showDiff=false}}}}
-        .onChange(of:store.message){_,new in if new=="Commit : terminé."{commitText="";commitBody="";if let repo=store.selected{commitDrafts.removeValue(forKey:repo)}}}
+        .onChange(of:store.completedCommitID){_,new in if new != nil{commitText="";commitBody="";if let repo=store.selected{commitDrafts.removeValue(forKey:repo)}}}
         .onChange(of:store.snapshot?.history){_,_ in if graphResult != nil,!graphLoading{reloadGraph()}}
         .onChange(of:graphAll){_,_ in graphLimit=pageSize;reloadGraph()}
         .onChange(of:rawPageSize){_,_ in graphLimit=pageSize;reloadGraph()}
@@ -720,12 +725,12 @@ struct WorkspaceView:View {
                 LaneMark(size:31)
                 Text("Asternod").font(.system(size:20,weight:.semibold,design:.rounded))
                 Spacer()
-                SettingsLink{Image(systemName:"gearshape").foregroundStyle(.secondary)}.buttonStyle(.borderless).frame(width:24).help("Réglages d’Asternod ⌘,").accessibilityLabel("Réglages")
+                SettingsLink{Image(systemName:"gearshape").foregroundStyle(.secondary)}.buttonStyle(.borderless).frame(width:24).help(L10n.text("Réglages d’Asternod ⌘,", "Asternod Settings ⌘,")).accessibilityLabel(L10n.text("Réglages", "Settings"))
             }.padding(.horizontal,13).padding(.top,13).padding(.bottom,10)
             Button{repoPicker.toggle()}label:{
                 HStack(spacing:8){
                     Image(systemName:"folder.fill").foregroundStyle(accent).font(.system(size:15))
-                    VStack(alignment:.leading,spacing:2){Text(store.name).font(.subheadline.weight(.semibold)).lineLimit(1);Text("\(store.repos.count) dépôts locaux").font(.caption2).foregroundStyle(.secondary)}
+                    VStack(alignment:.leading,spacing:2){Text(store.name).font(.subheadline.weight(.semibold)).lineLimit(1);Text(L10n.text("\(store.repos.count) dépôts locaux", "\(store.repos.count) local repositories")).font(.caption2).foregroundStyle(.secondary)}
                     Spacer(minLength:4);Image(systemName:"chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 }.padding(9).background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:8)).contentShape(Rectangle())
             }.buttonStyle(.plain).padding(.horizontal,10).padding(.bottom,10).disabled(store.busy)
@@ -733,16 +738,16 @@ struct WorkspaceView:View {
             Divider()
             if let snap=store.snapshot{
                 Button{selectWorking()}label:{
-                    HStack(spacing:8){Image(systemName:"square.and.pencil").foregroundStyle(tab == .changes ? accent:.secondary);Text("Modifications locales").font(.system(size:12,weight:.semibold));Spacer(minLength:2);ShortcutKeycap(label:shortcuts.binding(.changes).label);if snap.dirty{Badge(title:"\(snap.files.count)",color:.orange)}else{Image(systemName:"checkmark.circle").font(.caption).foregroundStyle(successColor)}}
+                    HStack(spacing:8){Image(systemName:"square.and.pencil").foregroundStyle(tab == .changes ? accent:.secondary);Text(L10n.text("Modifications locales", "Local changes")).font(.system(size:12,weight:.semibold));Spacer(minLength:2);ShortcutKeycap(label:shortcuts.binding(.changes).label);if snap.dirty{Badge(title:"\(snap.files.count)",color:.orange)}else{Image(systemName:"checkmark.circle").font(.caption).foregroundStyle(successColor)}}
                     .padding(9).background(tab == .changes ? accent.opacity(0.12):Color.clear,in:RoundedRectangle(cornerRadius:7)).contentShape(Rectangle())
                 }.buttonStyle(.plain).padding(7)
                 HStack{
-                    Text("BRANCHES").font(.system(size:10,weight:.semibold)).tracking(0.8).foregroundStyle(.secondary)
+                    Text(L10n.text("BRANCHES", "BRANCHES")).font(.system(size:10,weight:.semibold)).tracking(0.8).foregroundStyle(.secondary)
                     Spacer()
-                    Button{createBranchOpen.toggle()}label:{Image(systemName:"plus").font(.caption.weight(.semibold))}.buttonStyle(.borderless).help("Créer une branche").disabled(store.busy)
-                        .popover(isPresented:$createBranchOpen){VStack(alignment:.leading,spacing:10){Text("Nouvelle branche").font(.headline);TextField("Nom de la branche",text:$newName).textFieldStyle(.roundedBorder);Button("Créer depuis HEAD"){createBranchOpen=false;store.newBranch(newName);newName=""}.buttonStyle(.borderedProminent).disabled(newName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)}.padding(14).frame(width:260)}
+                    Button{createBranchOpen.toggle()}label:{Image(systemName:"plus").font(.caption.weight(.semibold))}.buttonStyle(.borderless).help(L10n.text("Créer une branche", "Create branch")).disabled(store.busy)
+                        .popover(isPresented:$createBranchOpen){VStack(alignment:.leading,spacing:10){Text(L10n.text("Nouvelle branche", "New branch")).font(.headline);TextField(L10n.text("Nom de la branche", "Branch name"),text:$newName).textFieldStyle(.roundedBorder);Button(L10n.text("Créer depuis HEAD", "Create from HEAD")){createBranchOpen=false;store.newBranch(newName);newName=""}.buttonStyle(.borderedProminent).disabled(newName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)}.padding(14).frame(width:260)}
                 }.padding(.horizontal,13).padding(.vertical,7)
-                HStack(spacing:6){Image(systemName:"magnifyingglass").foregroundStyle(.secondary);TextField("Filtrer les branches",text:$branchSearch).textFieldStyle(.plain).font(.caption);if !branchSearch.isEmpty{Button{branchSearch=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}}.padding(7).background(Color.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:6)).padding(.horizontal,10).padding(.bottom,8)
+                HStack(spacing:6){Image(systemName:"magnifyingglass").foregroundStyle(.secondary);TextField(L10n.text("Filtrer les branches", "Filter branches"),text:$branchSearch).textFieldStyle(.plain).font(.caption);if !branchSearch.isEmpty{Button{branchSearch=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}}.padding(7).background(Color.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:6)).padding(.horizontal,10).padding(.bottom,8)
                 VStack(alignment:.leading,spacing:4){
                     let locals=snap.branches.filter{!$0.remote && (branchSearch.isEmpty || $0.name.localizedCaseInsensitiveContains(branchSearch))}.sorted{a,b in if a.name==snap.branch && b.name != snap.branch{return true};if b.name==snap.branch && a.name != snap.branch{return false};return a.name.localizedStandardCompare(b.name) == .orderedAscending}
                     let remotes=snap.branches.filter{$0.remote && (branchSearch.isEmpty || $0.name.localizedCaseInsensitiveContains(branchSearch))}
@@ -754,31 +759,31 @@ struct WorkspaceView:View {
                 Divider()
                 railUtility(.stash,count:snap.stashes.count)
                 railUtility(.worktrees,count:snap.worktrees.count)
-                Button{openRecovery()}label:{HStack(spacing:8){Image(systemName:"clock.arrow.circlepath").foregroundStyle(.secondary);Text("Récupération Git").font(.caption.weight(.medium));Spacer();ShortcutKeycap(label:shortcuts.binding(.recovery).label);Image(systemName:"chevron.right").font(.caption2).foregroundStyle(.secondary)}.padding(8).contentShape(Rectangle())}.buttonStyle(.plain).padding(.horizontal,7).padding(.vertical,2).help("Historique des mouvements de HEAD · reflog")
+                Button{openRecovery()}label:{HStack(spacing:8){Image(systemName:"clock.arrow.circlepath").foregroundStyle(.secondary);Text(L10n.text("Récupération Git", "Git recovery")).font(.caption.weight(.medium));Spacer();ShortcutKeycap(label:shortcuts.binding(.recovery).label);Image(systemName:"chevron.right").font(.caption2).foregroundStyle(.secondary)}.padding(8).contentShape(Rectangle())}.buttonStyle(.plain).padding(.horizontal,7).padding(.vertical,2).help(L10n.text("Historique des mouvements de HEAD · reflog", "HEAD movement history · reflog"))
                 Divider()
-                HStack(spacing:5){Circle().fill(store.busy ? Color.orange:accent).frame(width:6,height:6);Text(store.loading ? "Chargement…":snap.branch).font(.caption.monospaced()).lineLimit(1);Spacer()}.foregroundStyle(.secondary).padding(11)
+                HStack(spacing:5){Circle().fill(store.busy ? Color.orange:accent).frame(width:6,height:6);Text(store.loading ? L10n.text("Chargement…", "Loading…"):snap.branch).font(.caption.monospaced()).lineLimit(1);Spacer()}.foregroundStyle(.secondary).padding(11)
             }else{
-                VStack(alignment:.leading,spacing:8){Text("Branches").font(.subheadline.weight(.semibold));Text(store.loading ? "Lecture du dépôt…":"Sélectionnez un dépôt.").font(.caption).foregroundStyle(.secondary)}.padding(12)
+                VStack(alignment:.leading,spacing:8){Text("Branches").font(.subheadline.weight(.semibold));Text(store.loading ? L10n.text("Lecture du dépôt…", "Reading repository…"):L10n.text("Sélectionnez un dépôt.", "Select a repository.")).font(.caption).foregroundStyle(.secondary)}.padding(12)
                 Spacer()
             }
         }.frame(maxHeight:.infinity,alignment:.top)
     }
     var repositoryChooser:some View{
         VStack(alignment:.leading,spacing:8){
-            HStack{Text("Dépôts locaux").font(.headline);Spacer();Button{repoPicker=false;quickOpen=true}label:{Label("Actions rapides",systemImage:"magnifyingglass").font(.caption)}.buttonStyle(.borderless);Button{repoPicker=false}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
-            HStack(spacing:7){Image(systemName:"magnifyingglass").foregroundStyle(.secondary);TextField("Rechercher un dépôt",text:$filter).textFieldStyle(.plain)}.padding(8).background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:7))
-            Picker("Filtre",selection:$repoFilter){ForEach(RepoFilter.allCases){f in Text(f.rawValue).tag(f)}}.labelsHidden().pickerStyle(.segmented)
+            HStack{Text(L10n.text("Dépôts locaux", "Local repositories")).font(.headline);Spacer();Button{repoPicker=false;quickOpen=true}label:{Label(L10n.text("Actions rapides", "Quick actions"),systemImage:"magnifyingglass").font(.caption)}.buttonStyle(.borderless);Button{repoPicker=false}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
+            HStack(spacing:7){Image(systemName:"magnifyingglass").foregroundStyle(.secondary);TextField(L10n.text("Rechercher un dépôt", "Search repositories"),text:$filter).textFieldStyle(.plain)}.padding(8).background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:7))
+            Picker(L10n.text("Filtre", "Filter"),selection:$repoFilter){ForEach(RepoFilter.allCases){f in Text(L10n.label(f.rawValue)).tag(f)}}.labelsHidden().pickerStyle(.segmented)
             ScrollView{LazyVStack(alignment:.leading,spacing:3){
                 ForEach(store.sortedRepos.filter{r in let summary=store.summaries[r.path];return (filter.isEmpty || r.name.localizedCaseInsensitiveContains(filter) || r.path.localizedCaseInsensitiveContains(filter)) && (repoFilter == .all || (repoFilter == .favorites && store.repositoryOrder.favorites.contains(r.path)) || (repoFilter == .dirty && (summary?.changes ?? 0)>0) || (repoFilter == .sync && ((summary?.ahead ?? 0)+(summary?.behind ?? 0)>0)))}){r in
                     HStack(spacing:3){
                         Button{store.select(r.path);repoPicker=false}label:{RepoRow(repo:r,summary:store.summaries[r.path]).padding(.horizontal,8).contentShape(Rectangle())}.buttonStyle(.plain)
-                        Button{store.toggleFavorite(r.path)}label:{Image(systemName:store.repositoryOrder.favorites.contains(r.path) ? "star.fill":"star").font(.caption).foregroundStyle(store.repositoryOrder.favorites.contains(r.path) ? Color.orange:.secondary)}.buttonStyle(.borderless).help(store.repositoryOrder.favorites.contains(r.path) ? "Retirer des favoris":"Ajouter aux favoris")
-                        Menu{Button("Ouvrir dans le Finder"){NSWorkspace.shared.selectFile(nil,inFileViewerRootedAtPath:r.path)};Button("Retirer de la liste",role:.destructive){store.remove(r.path)}}label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).frame(width:22).help("Gérer le dépôt "+r.name)
+                        Button{store.toggleFavorite(r.path)}label:{Image(systemName:store.repositoryOrder.favorites.contains(r.path) ? "star.fill":"star").font(.caption).foregroundStyle(store.repositoryOrder.favorites.contains(r.path) ? Color.orange:.secondary)}.buttonStyle(.borderless).help(store.repositoryOrder.favorites.contains(r.path) ? L10n.text("Retirer des favoris", "Remove from favorites"):L10n.text("Ajouter aux favoris", "Add to favorites"))
+                        Menu{Button(L10n.text("Ouvrir dans le Finder", "Open in Finder")){NSWorkspace.shared.selectFile(nil,inFileViewerRootedAtPath:r.path)};Button(L10n.text("Retirer de la liste", "Remove from list"),role:.destructive){store.remove(r.path)}}label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).frame(width:22).help(L10n.text("Gérer le dépôt ", "Manage repository ")+r.name)
                     }.background(store.selected==r.path ? accent.opacity(0.12):Color.clear,in:RoundedRectangle(cornerRadius:6))
                 }
             }}.frame(maxHeight:340)
             Divider()
-            HStack(spacing:10){Button{repoPicker=false;store.chooseFolder(scan:false)}label:{Label("Ajouter",systemImage:"plus")};Button{repoPicker=false;store.showClone=true}label:{Label("Cloner",systemImage:"arrow.down.to.line")};Spacer();Menu{Button("Scanner un dossier"){repoPicker=false;store.chooseFolder(scan:true)};Button("Initialiser un dépôt"){repoPicker=false;store.chooseInitFolder()}}label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).frame(width:26)}.buttonStyle(.borderless).disabled(store.busy || store.scanning)
+            HStack(spacing:10){Button{repoPicker=false;store.chooseFolder(scan:false)}label:{Label(L10n.text("Ajouter", "Add"),systemImage:"plus")};Button{repoPicker=false;store.showClone=true}label:{Label(L10n.text("Cloner", "Clone"),systemImage:"arrow.down.to.line")};Spacer();Menu{Button(L10n.text("Scanner un dossier", "Scan folder")){repoPicker=false;store.chooseFolder(scan:true)};Button(L10n.text("Initialiser un dépôt", "Initialize repository")){repoPicker=false;store.chooseInitFolder()}}label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).frame(width:26)}.buttonStyle(.borderless).disabled(store.busy || store.scanning)
         }.padding(13).frame(width:340)
     }
     func branchDisclosure(_ title:String,icon:String,branches:[GitBranch],expanded:Binding<Bool>,snapshot:GitSnapshot)->some View {
@@ -796,14 +801,14 @@ struct WorkspaceView:View {
             HStack(spacing:6){Image(systemName:current ? "checkmark.circle.fill":b.remote ? "cloud":"arrow.triangle.branch").font(.caption).foregroundStyle(current ? successColor:.secondary).frame(width:16);Text(b.name).font(.system(size:11,weight:current || selected ? .semibold:.regular,design:.monospaced)).lineLimit(1).truncationMode(.middle);Spacer(minLength:0);if current{Circle().fill(successColor).frame(width:5,height:5)}}
                 .padding(.horizontal,6).padding(.vertical,CGFloat(AsternodPreferences.branchPadding(density))).background(selected ? accent.opacity(0.16):current ? accent.opacity(0.06):Color.clear,in:RoundedRectangle(cornerRadius:5)).contentShape(Rectangle())
         }.buttonStyle(.plain).help(b.name).contextMenu{
-            Button("Comparer à HEAD"){inspectBranch(b)}
-            Button("Comparer deux références…"){openReferenceComparison(right:qualifiedRef(b))}.disabled(!mayOpenAdvanced)
-            if !current{Divider();Button("Basculer sur cette branche"){store.switchBranch(b)}.disabled(store.busy);Button("Fusionner dans la branche active"){store.merge(b.name)}.disabled(store.busy);Button("Rebase sur cette branche"){store.rebase(b.name)}.disabled(store.busy);Button("Rebase interactif sur cette branche…"){openInteractiveRebase(base:qualifiedRef(b))}.disabled(!mayPlanRebase)}
+            Button(L10n.text("Comparer à HEAD", "Compare to HEAD")){inspectBranch(b)}
+            Button(L10n.text("Comparer deux références…", "Compare two references…")){openReferenceComparison(right:qualifiedRef(b))}.disabled(!mayOpenAdvanced)
+            if !current{Divider();Button(L10n.text("Basculer sur cette branche", "Switch to this branch")){store.switchBranch(b)}.disabled(store.busy);Button(L10n.text("Fusionner dans la branche active", "Merge into active branch")){store.merge(b.name)}.disabled(store.busy);Button(L10n.text("Rebase sur cette branche", "Rebase onto this branch")){store.rebase(b.name)}.disabled(store.busy);Button(L10n.text("Rebase interactif sur cette branche…", "Interactive rebase onto this branch…")){openInteractiveRebase(base:qualifiedRef(b))}.disabled(!mayPlanRebase)}
         }
     }
     func railUtility(_ kind:WorkspaceTab,count:Int)->some View{
         Button{tab=kind;showDiff=false;focusDiff=false}label:{
-            HStack(spacing:8){Image(systemName:kind.icon).foregroundStyle(tab==kind ? accent:.secondary);Text(kind.rawValue).font(.caption.weight(.medium));Spacer();ShortcutKeycap(label:shortcuts.binding(kind == .stash ? .stash:.worktrees).label);Text("\(count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)}
+            HStack(spacing:8){Image(systemName:kind.icon).foregroundStyle(tab==kind ? accent:.secondary);Text(L10n.label(kind.rawValue)).font(.caption.weight(.medium));Spacer();ShortcutKeycap(label:shortcuts.binding(kind == .stash ? .stash:.worktrees).label);Text("\(count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)}
                 .padding(8).background(tab==kind ? accent.opacity(0.12):Color.clear,in:RoundedRectangle(cornerRadius:6)).contentShape(Rectangle())
         }.buttonStyle(.plain).padding(.horizontal,7).padding(.vertical,2)
     }
@@ -824,7 +829,7 @@ struct WorkspaceView:View {
     }
     @ViewBuilder func activeDiff(_ snap:GitSnapshot)->some View{
         VStack(alignment:.leading,spacing:0){
-            HStack(spacing:8){Image(systemName:"doc.text.magnifyingglass").foregroundStyle(accent);Text("Détail du fichier").font(.caption.weight(.semibold));Spacer();Button{withAnimation(.easeInOut(duration:0.15)){showDiff=false;focusDiff=false}}label:{Image(systemName:"xmark").font(.caption.weight(.semibold))}.buttonStyle(.borderless).help("Fermer le détail du fichier")}
+            HStack(spacing:8){Image(systemName:"doc.text.magnifyingglass").foregroundStyle(accent);Text(L10n.text("Détail du fichier", "File details")).font(.caption.weight(.semibold));Spacer();Button{withAnimation(.easeInOut(duration:0.15)){showDiff=false;focusDiff=false}}label:{Image(systemName:"xmark").font(.caption.weight(.semibold))}.buttonStyle(.borderless).help(L10n.text("Fermer le détail du fichier", "Close file details"))}
                 .padding(.horizontal,10).padding(.vertical,7).background(.bar)
             Divider()
             if tab == .changes{workingDiff(snap)}
@@ -833,13 +838,13 @@ struct WorkspaceView:View {
                 Divider()
                 let raw=tab == .branches ? branchPreview:commitPreview
                 if f.binary{BinaryExplanation(raw:raw,generated:GeneratedArtifact.detect(f.path),kind:f.kind).id(f.id)}else{DiffDisplay(diff:raw,kind:f.kind).id(f.id)}
-            }else{ContentUnavailableView("Choisissez un fichier",systemImage:"doc.text.magnifyingglass").frame(maxWidth:.infinity,maxHeight:.infinity)}
+            }else{ContentUnavailableView(L10n.text("Choisissez un fichier", "Choose a file"),systemImage:"doc.text.magnifyingglass").frame(maxWidth:.infinity,maxHeight:.infinity)}
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
     @ViewBuilder func rightPanel(_ snap:GitSnapshot)->some View{
         VStack(alignment:.leading,spacing:0){
             if tab != .changes{
-                HStack{Button{selectWorking()}label:{Label("Modifications locales",systemImage:"square.and.pencil")}.buttonStyle(.borderless).font(.caption.weight(.medium));Spacer();if snap.dirty{Badge(title:"\(snap.files.count)",color:.orange)}}.padding(10).background(.bar)
+                HStack{Button{selectWorking()}label:{Label(L10n.text("Modifications locales", "Local changes"),systemImage:"square.and.pencil")}.buttonStyle(.borderless).font(.caption.weight(.medium));Spacer();if snap.dirty{Badge(title:"\(snap.files.count)",color:.orange)}}.padding(10).background(.bar)
                 Divider()
             }
             switch tab{
@@ -855,7 +860,7 @@ struct WorkspaceView:View {
         VStack(alignment:.leading,spacing:0){
             if let row=selectedHistory,let hash=row.sha{
                 VStack(alignment:.leading,spacing:7){
-                    HStack{Label("Commit",systemImage:"point.topleft.down.to.point.bottomright.curvepath").font(.caption.weight(.semibold)).foregroundStyle(accent);Spacer();Button{let pb=NSPasteboard.general;pb.clearContents();pb.setString(commitReview?.target ?? hash,forType:.string)}label:{Label(row.shortSHA,systemImage:"doc.on.doc").font(.caption2.monospaced())}.buttonStyle(.borderless).help("Copier le SHA complet")}
+                    HStack{Label("Commit",systemImage:"point.topleft.down.to.point.bottomright.curvepath").font(.caption.weight(.semibold)).foregroundStyle(accent);Spacer();Button{let pb=NSPasteboard.general;pb.clearContents();pb.setString(commitReview?.target ?? hash,forType:.string)}label:{Label(row.shortSHA,systemImage:"doc.on.doc").font(.caption2.monospaced())}.buttonStyle(.borderless).help(L10n.text("Copier le SHA complet", "Copy full SHA"))}
                     Text(row.title).font(.system(size:14,weight:.semibold)).lineLimit(3).help(row.title)
                     if let body=commitReview?.messageBody,!body.isEmpty{
                         Text("Description").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
@@ -863,15 +868,15 @@ struct WorkspaceView:View {
                             Text(body).font(.caption).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
                         }.frame(maxHeight:90)
                     }
-                    Button{openReferenceComparison(left:hash,right:"HEAD")}label:{Label("Comparer avec une autre référence",systemImage:"rectangle.split.2x1").font(.caption)}.buttonStyle(.borderless).disabled(!mayOpenAdvanced)
+                    Button{openReferenceComparison(left:hash,right:"HEAD")}label:{Label(L10n.text("Comparer avec une autre référence", "Compare with another reference"),systemImage:"rectangle.split.2x1").font(.caption)}.buttonStyle(.borderless).disabled(!mayOpenAdvanced)
                     Text(row.author+" · "+row.date).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     if !row.refs.isEmpty{Text(row.refs.joined(separator:" · ")).font(.caption2.monospaced()).foregroundStyle(accent).lineLimit(2)}
                 }.padding(11)
                 Divider()
-                if !commitError.isEmpty{ContentUnavailableView("Commit indisponible",systemImage:"exclamationmark.triangle",description:Text(commitError)).frame(maxWidth:.infinity,maxHeight:.infinity)}
+                if !commitError.isEmpty{ContentUnavailableView(L10n.text("Commit indisponible", "Commit unavailable"),systemImage:"exclamationmark.triangle",description:Text(commitError)).frame(maxWidth:.infinity,maxHeight:.infinity)}
                 else if let review=commitReview{reviewSidebar(review,selected:selectedCommitFile){f in showDiff=true;inspectCommitFile(f)}}
-                else{ProgressView("Lecture du commit…").frame(maxWidth:.infinity,maxHeight:.infinity)}
-            }else{ContentUnavailableView("Détail du commit",systemImage:"doc.text.magnifyingglass",description:Text("Sélectionnez un commit dans l’historique.")).frame(maxWidth:.infinity,maxHeight:.infinity)}
+                else{ProgressView(L10n.text("Lecture du commit…", "Reading commit…")).frame(maxWidth:.infinity,maxHeight:.infinity)}
+            }else{ContentUnavailableView(L10n.text("Détail du commit", "Commit details"),systemImage:"doc.text.magnifyingglass",description:Text(L10n.text("Sélectionnez un commit dans l’historique.", "Select a commit in history."))).frame(maxWidth:.infinity,maxHeight:.infinity)}
         }
     }
     func branchSidebar(_ snap:GitSnapshot)->some View{
@@ -880,40 +885,40 @@ struct WorkspaceView:View {
                 VStack(alignment:.leading,spacing:8){
                     HStack{Label(b.remote ? "Branche distante":"Branche locale",systemImage:b.remote ? "cloud":"arrow.triangle.branch").font(.caption.weight(.medium)).foregroundStyle(accent);Spacer();if b.name==snap.branch && !b.remote{Badge(title:"ACTIVE",color:successColor)}}
                     Text(b.name).font(.system(size:14,weight:.semibold,design:.monospaced)).lineLimit(2).help(b.name)
-                    Text("Comparaison depuis HEAD · \(snap.branch)").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    Text(L10n.text("Comparaison depuis HEAD · \(snap.branch)", "Comparison from HEAD · \(snap.branch)")).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                     if let review=branchReview{HStack(spacing:6){Badge(title:"+\(review.ahead) commits",color:successColor);Badge(title:"−\(review.behind) commits",color:accent)}}
                     if b.remote || b.name != snap.branch{
-                        HStack(spacing:7){Button("Basculer"){store.switchBranch(b)}.buttonStyle(.borderedProminent).disabled(store.busy);Menu("Actions"){Button("Comparer deux références…"){openReferenceComparison(right:qualifiedRef(b))};Button("Rebase sur cette branche"){store.rebase(b.name)};Button("Rebase interactif…"){openInteractiveRebase(base:qualifiedRef(b))}.disabled(!mayPlanRebase);Button("Fusionner cette branche"){store.merge(b.name)}}.disabled(store.busy)}
-                    }else{Button("Voir les modifications"){selectWorking()}.buttonStyle(.borderless)}
+                        HStack(spacing:7){Button(L10n.text("Basculer", "Switch")){store.switchBranch(b)}.buttonStyle(.borderedProminent).disabled(store.busy);Menu("Actions"){Button(L10n.text("Comparer deux références…", "Compare two references…")){openReferenceComparison(right:qualifiedRef(b))};Button(L10n.text("Rebase sur cette branche", "Rebase onto this branch")){store.rebase(b.name)};Button(L10n.text("Rebase interactif…", "Interactive rebase…")){openInteractiveRebase(base:qualifiedRef(b))}.disabled(!mayPlanRebase);Button(L10n.text("Fusionner cette branche", "Merge this branch")){store.merge(b.name)}}.disabled(store.busy)}
+                    }else{Button(L10n.text("Voir les modifications", "View changes")){selectWorking()}.buttonStyle(.borderless)}
                 }.padding(11)
                 Divider()
-                if !branchError.isEmpty{ContentUnavailableView("Comparaison indisponible",systemImage:"exclamationmark.triangle",description:Text(branchError)).frame(maxWidth:.infinity,maxHeight:.infinity)}
+                if !branchError.isEmpty{ContentUnavailableView(L10n.text("Comparaison indisponible", "Comparison unavailable"),systemImage:"exclamationmark.triangle",description:Text(branchError)).frame(maxWidth:.infinity,maxHeight:.infinity)}
                 else if let review=branchReview{reviewSidebar(review,selected:branchFile){f in showDiff=true;inspectBranchFile(f)}}
-                else{ProgressView("Lecture de la branche…").frame(maxWidth:.infinity,maxHeight:.infinity)}
-            }else{ContentUnavailableView("Inspecter une branche",systemImage:"arrow.triangle.branch",description:Text("Sélectionnez une branche à gauche.")).frame(maxWidth:.infinity,maxHeight:.infinity)}
+                else{ProgressView(L10n.text("Lecture de la branche…", "Reading branch…")).frame(maxWidth:.infinity,maxHeight:.infinity)}
+            }else{ContentUnavailableView(L10n.text("Inspecter une branche", "Inspect a branch"),systemImage:"arrow.triangle.branch",description:Text(L10n.text("Sélectionnez une branche à gauche.", "Select a branch on the left."))).frame(maxWidth:.infinity,maxHeight:.infinity)}
         }
     }
     func reviewSidebar(_ review:ReviewResult,selected:ReviewFile?,onSelect:@escaping(ReviewFile)->Void)->some View{
         let kinds=ChangeKind.allCases.filter{k in review.files.contains{$0.kind==k}}
         return VStack(alignment:.leading,spacing:0){
-            HStack(spacing:4){Text("\(review.files.count) fichiers").font(.caption.weight(.semibold));Spacer();LineDelta(adds:review.added,deletes:review.deleted);Menu{Button("Tous"){reviewFilter=nil};ForEach(kinds,id:\.self){k in Button(k.plural){reviewFilter=k}}}label:{Image(systemName:"line.3.horizontal.decrease")}.menuStyle(.borderlessButton).frame(width:22).help("Filtrer les fichiers")}.padding(10)
-            if review.files.isEmpty{ContentUnavailableView("Aucune différence",systemImage:"checkmark.circle",description:Text("Les deux états contiennent les mêmes fichiers.")).frame(maxWidth:.infinity,maxHeight:.infinity)}
+            HStack(spacing:4){Text(L10n.text("\(review.files.count) fichiers", "\(review.files.count) files")).font(.caption.weight(.semibold));Spacer();LineDelta(adds:review.added,deletes:review.deleted);Menu{Button(L10n.text("Tous", "All")){reviewFilter=nil};ForEach(kinds,id:\.self){k in Button(k.plural){reviewFilter=k}}}label:{Image(systemName:"line.3.horizontal.decrease")}.menuStyle(.borderlessButton).frame(width:22).help(L10n.text("Filtrer les fichiers", "Filter files"))}.padding(10)
+            if review.files.isEmpty{ContentUnavailableView(L10n.text("Aucune différence", "No differences"),systemImage:"checkmark.circle",description:Text(L10n.text("Les deux états contiennent les mêmes fichiers.", "Both states contain the same files."))).frame(maxWidth:.infinity,maxHeight:.infinity)}
             else{ScrollView{LazyVStack(alignment:.leading,spacing:5){ForEach(kinds.filter{reviewFilter==nil || $0==reviewFilter},id:\.self){k in
                 let group=review.files.filter{$0.kind==k}
                 HStack{Text(k.plural.uppercased()).font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(k.color);Spacer();Text("\(group.count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)}.padding(.horizontal,7).padding(.top,5)
-                ForEach(group){f in Button{onSelect(f)}label:{ReviewFileRow(file:f,selected:selected?.id==f.id && showDiff)}.buttonStyle(.plain).contextMenu{Button("Historique du fichier…"){openFileHistory(f.path,ref:review.target)}}}
+                ForEach(group){f in Button{onSelect(f)}label:{ReviewFileRow(file:f,selected:selected?.id==f.id && showDiff)}.buttonStyle(.plain).contextMenu{Button(L10n.text("Historique du fichier…", "File history…")){openFileHistory(f.path,ref:review.target)}}}
             }}.padding(7)}}
         }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
     }
     func stashSidebar(_ snap:GitSnapshot)->some View{
         VStack(alignment:.leading,spacing:10){
             HStack{Text("Stash").font(.headline);Spacer();Text("\(snap.stashes.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)}
-            TextField("Nom facultatif",text:$stashName).textFieldStyle(.roundedBorder)
-            Button{store.stash(stashName)}label:{Label("Mettre de côté",systemImage:"tray.and.arrow.down").frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent).disabled(!snap.dirty || store.busy || !snap.operation.isEmpty)
+            TextField(L10n.text("Nom facultatif", "Optional name"),text:$stashName).textFieldStyle(.roundedBorder)
+            Button{store.stash(stashName)}label:{Label(L10n.text("Mettre de côté", "Stash"),systemImage:"tray.and.arrow.down").frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent).disabled(!snap.dirty || store.busy || !snap.operation.isEmpty)
             Divider()
-            if snap.stashes.isEmpty{ContentUnavailableView("Aucun stash",systemImage:"tray").frame(maxHeight:.infinity)}
+            if snap.stashes.isEmpty{ContentUnavailableView(L10n.text("Aucun stash", "No stashes"),systemImage:"tray").frame(maxHeight:.infinity)}
             else{ScrollView{LazyVStack(alignment:.leading,spacing:6){
-                Text("Sélectionnez un stash pour examiner les fichiers avant de l’appliquer.").font(.caption2).foregroundStyle(.secondary).padding(.bottom,5)
+                Text(L10n.text("Sélectionnez un stash pour examiner les fichiers avant de l’appliquer.", "Select a stash to inspect files before applying it.")).font(.caption2).foregroundStyle(.secondary).padding(.bottom,5)
                 ForEach(snap.stashes){st in
                     Button{openStashPreview(st)}label:{
                         HStack(alignment:.top,spacing:9){
@@ -921,14 +926,14 @@ struct WorkspaceView:View {
                             VStack(alignment:.leading,spacing:4){
                                 Text(st.message).font(.caption.weight(.medium)).lineLimit(2)
                                 Text(st.ref+" · "+String(st.oid.prefix(7))).font(.caption2.monospaced()).foregroundStyle(.secondary)
-                                Text("Aperçu des fichiers").font(.caption2).foregroundStyle(accent)
+                                Text(L10n.text("Aperçu des fichiers", "File preview")).font(.caption2).foregroundStyle(accent)
                             }.frame(maxWidth:.infinity,alignment:.leading)
                             Image(systemName:"chevron.right").font(.caption2).foregroundStyle(.secondary)
                         }.padding(9).background(.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:7)).contentShape(Rectangle())
                     }.buttonStyle(.plain).disabled(!mayOpenAdvanced).contextMenu{
-                        Button("Afficher l’aperçu…"){openStashPreview(st)}
-                        Button("Appliquer"){store.apply(st,pop:false)}.disabled(store.busy || snap.dirty || !snap.operation.isEmpty)
-                        Button("Appliquer et retirer (Pop)"){store.apply(st,pop:true)}.disabled(store.busy || snap.dirty || !snap.operation.isEmpty)
+                        Button(L10n.text("Afficher l’aperçu…", "Show preview…")){openStashPreview(st)}
+                        Button(L10n.text("Appliquer", "Apply")){store.apply(st,pop:false)}.disabled(store.busy || snap.dirty || !snap.operation.isEmpty)
+                        Button(L10n.text("Appliquer et retirer (Pop)", "Apply and drop (Pop)")){store.apply(st,pop:true)}.disabled(store.busy || snap.dirty || !snap.operation.isEmpty)
                     }
                 }
             }}}
@@ -937,7 +942,7 @@ struct WorkspaceView:View {
     func worktreeSidebar(_ snap:GitSnapshot)->some View{
         VStack(alignment:.leading,spacing:10){Text("Worktrees").font(.headline)
             ScrollView{VStack(alignment:.leading,spacing:10){ForEach(snap.worktrees){w in
-                VStack(alignment:.leading,spacing:6){Text(URL(fileURLWithPath:w.path).lastPathComponent).font(.subheadline.weight(.semibold));Text(w.path).font(.caption2).foregroundStyle(.secondary).lineLimit(2);HStack{Text(w.branch).font(.caption.monospaced()).lineLimit(1);Spacer();if w.path==store.selected{Badge(title:"ACTIF",color:accent)}else{Button("Ouvrir"){store.select(w.path)}.disabled(store.busy)}};Divider()}
+                VStack(alignment:.leading,spacing:6){Text(URL(fileURLWithPath:w.path).lastPathComponent).font(.subheadline.weight(.semibold));Text(w.path).font(.caption2).foregroundStyle(.secondary).lineLimit(2);HStack{Text(w.branch).font(.caption.monospaced()).lineLimit(1);Spacer();if w.path==store.selected{Badge(title:"ACTIF",color:accent)}else{Button(L10n.text("Ouvrir", "Open")){store.select(w.path)}.disabled(store.busy)}};Divider()}
             }}}
         }.padding(11)
     }
@@ -1023,21 +1028,21 @@ struct WorkspaceView:View {
             return QuickEntry(target:.command(c),title:title,subtitle:detail,icon:icon,keywords:words,enabled:available && enabled,shortcutLabel:mapped.map{shortcuts.binding($0).label})
         }
         var entries=[
-            item(.changes,"Modifications locales","Afficher les fichiers à indexer et le commit","square.and.pencil","working changes commit",snap != nil),
-            item(.head,"Afficher HEAD","Dernier commit de la branche active","location.fill","graph historique",snap?.head.isEmpty == false),
-            item(.search,"Rechercher un commit","Recherche dans le graphe affiché","magnifyingglass","historique SHA auteur",snap != nil),
-            item(.compare,"Comparer deux références","Comparer branches, tags et commits sans changer HEAD","rectangle.split.2x1","diff compare",snap != nil),
-            item(.interactiveRebase,"Rebase interactif","Réorganiser les commits avec aperçu et sauvegarde","arrow.triangle.branch","rebase squash fixup drop",mayPlanRebase),
-            item(.stashPreview,"Inspecter les stashes","Voir les modifications mises de côté","tray.full","stash diff preview",snap?.stashes.isEmpty==false),
-            item(.fetch,"Actualiser les références (Fetch)","Récupère les références distantes, sans modifier les fichiers","arrow.down.circle","sync remote",snap?.remotes.isEmpty == false),
-            item(.pull,"Récupérer (Pull)",snap.flatMap{WorkspaceActions.pullUnavailableReason($0,rebase:false)} ?? "Mise à jour fast-forward uniquement","arrow.down.to.line","sync fast forward",snap.map{WorkspaceActions.canPull($0,rebase:false)} ?? false),
-            item(.pullRebase,"Récupérer avec rebase",snap.flatMap{WorkspaceActions.pullUnavailableReason($0,rebase:true)} ?? "Réapplique les commits locaux sur la branche suivie","arrow.triangle.branch","pull rebase",snap.map{WorkspaceActions.canPull($0,rebase:true)} ?? false),
-            item(.push,"Envoyer (Push)",snap.flatMap{WorkspaceActions.pushUnavailableReason($0)} ?? "Envoie les commits de la branche active","arrow.up.to.line","sync publier",snap.map{WorkspaceActions.canPush($0)} ?? false),
-            item(.stash,"Mettre de côté (Stash)","Conserve les modifications localement","tray.and.arrow.down","stash",snap?.dirty == true && snap?.operation.isEmpty == true),
-            item(.recovery,"Récupération Git","Consulter le reflog local","clock.arrow.circlepath","reflog undo",snap != nil),
-            item(.newBranch,"Nouvelle branche","Créer une branche depuis HEAD","plus","branch",snap?.head.isEmpty == false && snap?.operation.isEmpty == true),
-            item(.reveal,"Afficher dans le Finder","Ouvrir le dossier du dépôt","folder","finder",store.selected != nil),
-            item(.clone,"Cloner un dépôt","Ajouter un dépôt à partir d’une URL","arrow.down.to.line","clone")
+            item(.changes,L10n.text("Modifications locales", "Local changes"),L10n.text("Afficher les fichiers à indexer et le commit", "Show files to stage and commit"),"square.and.pencil","working changes commit",snap != nil),
+            item(.head,"Afficher HEAD",L10n.text("Dernier commit de la branche active", "Latest commit on active branch"),"location.fill","graph historique",snap?.head.isEmpty == false),
+            item(.search,L10n.text("Rechercher un commit", "Search commits"),L10n.text("Recherche dans le graphe affiché", "Search visible graph"),"magnifyingglass","historique SHA auteur",snap != nil),
+            item(.compare,L10n.text("Comparer deux références", "Compare two references"),L10n.text("Comparer branches, tags et commits sans changer HEAD", "Compare branches, tags and commits without changing HEAD"),"rectangle.split.2x1","diff compare",snap != nil),
+            item(.interactiveRebase,L10n.text("Rebase interactif", "Interactive rebase"),L10n.text("Réorganiser les commits avec aperçu et sauvegarde", "Reorder commits with preview and backup"),"arrow.triangle.branch","rebase squash fixup drop",mayPlanRebase),
+            item(.stashPreview,L10n.text("Inspecter les stashes", "Inspect stashes"),L10n.text("Voir les modifications mises de côté", "View stashed changes"),"tray.full","stash diff preview",snap?.stashes.isEmpty==false),
+            item(.fetch,L10n.text("Actualiser les références (Fetch)", "Refresh references (Fetch)"),L10n.text("Récupère les références distantes, sans modifier les fichiers", "Fetches remote references without changing files"),"arrow.down.circle","sync remote",snap?.remotes.isEmpty == false),
+            item(.pull,L10n.text("Récupérer (Pull)", "Update (Pull)"),snap.flatMap{WorkspaceActions.pullUnavailableReason($0,rebase:false)} ?? L10n.text("Mise à jour fast-forward uniquement", "Fast-forward update only"),"arrow.down.to.line","sync fast forward",snap.map{WorkspaceActions.canPull($0,rebase:false)} ?? false),
+            item(.pullRebase,L10n.text("Récupérer avec rebase", "Pull with rebase"),snap.flatMap{WorkspaceActions.pullUnavailableReason($0,rebase:true)} ?? L10n.text("Réapplique les commits locaux sur la branche suivie", "Replays local commits on the tracked branch"),"arrow.triangle.branch","pull rebase",snap.map{WorkspaceActions.canPull($0,rebase:true)} ?? false),
+            item(.push,"Envoyer (Push)",snap.flatMap{WorkspaceActions.pushUnavailableReason($0)} ?? L10n.text("Envoie les commits de la branche active", "Pushes commits from active branch"),"arrow.up.to.line","sync publier",snap.map{WorkspaceActions.canPush($0)} ?? false),
+            item(.stash,L10n.text("Mettre de côté (Stash)", "Stash changes"),L10n.text("Conserve les modifications localement", "Keeps changes locally"),"tray.and.arrow.down","stash",snap?.dirty == true && snap?.operation.isEmpty == true),
+            item(.recovery,L10n.text("Récupération Git", "Git recovery"),L10n.text("Consulter le reflog local", "View local reflog"),"clock.arrow.circlepath","reflog undo",snap != nil),
+            item(.newBranch,L10n.text("Nouvelle branche", "New branch"),L10n.text("Créer une branche depuis HEAD", "Create branch from HEAD"),"plus","branch",snap?.head.isEmpty == false && snap?.operation.isEmpty == true),
+            item(.reveal,L10n.text("Afficher dans le Finder", "Show in Finder"),L10n.text("Ouvrir le dossier du dépôt", "Open repository folder"),"folder","finder",store.selected != nil),
+            item(.clone,L10n.text("Cloner un dépôt", "Clone repository"),L10n.text("Ajouter un dépôt à partir d’une URL", "Add a repository from a URL"),"arrow.down.to.line","clone")
         ]
         for r in store.sortedRepos{
             let summary=store.summaries[r.path]
@@ -1045,7 +1050,7 @@ struct WorkspaceView:View {
             entries.append(QuickEntry(target:.repository(r.path),title:r.name,subtitle:detail,icon:store.repositoryOrder.favorites.contains(r.path) ? "star.fill":"folder",keywords:"dépôt repository",enabled:available))
         }
         for b in snap?.branches ?? []{
-            entries.append(QuickEntry(target:.branch(b),title:b.name,subtitle:b.remote ? "Branche distante · comparer à HEAD":"Branche locale · comparer à HEAD",icon:b.remote ? "cloud":"arrow.triangle.branch",keywords:"branche branch compare",enabled:available))
+            entries.append(QuickEntry(target:.branch(b),title:b.name,subtitle:b.remote ? L10n.text("Branche distante · comparer à HEAD", "Remote branch · compare to HEAD"):L10n.text("Branche locale · comparer à HEAD", "Local branch · compare to HEAD"),icon:b.remote ? "cloud":"arrow.triangle.branch",keywords:"branche branch compare",enabled:available))
         }
         return entries
     }
@@ -1084,10 +1089,10 @@ struct WorkspaceView:View {
         let counts=s.upstream.isEmpty ? "" : " · ↑\(s.ahead) ↓\(s.behind)"
         return Label(state.title+counts,systemImage:state.icon)
             .font(.caption2.weight(.medium)).foregroundStyle(color).lineLimit(1)
-            .help("Comparaison avec la dernière référence distante connue : "+(s.upstream.isEmpty ? "aucune":s.upstream)+". Fetch actualise cette référence.")
+            .help(L10n.text("Comparaison avec la dernière référence distante connue : ", "Comparison with last known remote reference: ")+(s.upstream.isEmpty ? L10n.text("aucune", "none"):s.upstream)+". Fetch actualise cette référence.")
     }
-    private var pullHint:String{store.snapshot.flatMap{WorkspaceActions.pullUnavailableReason($0,rebase:true)} ?? "Récupérer les commits distants. Choisis avance rapide ou rebase."}
-    private var pushHint:String{store.snapshot.flatMap{WorkspaceActions.pushUnavailableReason($0)} ?? "Envoyer les commits de cette branche ; Git refuse les historiques divergents."}
+    private var pullHint:String{store.snapshot.flatMap{WorkspaceActions.pullUnavailableReason($0,rebase:true)} ?? L10n.text("Récupérer les commits distants. Choisis avance rapide ou rebase.", "Retrieve remote commits. Choose fast-forward or rebase.")}
+    private var pushHint:String{store.snapshot.flatMap{WorkspaceActions.pushUnavailableReason($0)} ?? L10n.text("Envoyer les commits de cette branche ; Git refuse les historiques divergents.", "Push commits on this branch; Git rejects divergent histories.")}
     private var gitActionsDisabled:Bool{store.busy || store.resolutionOpen || store.snapshot==nil}
     var header:some View {
         HStack(spacing:10){
@@ -1099,25 +1104,25 @@ struct WorkspaceView:View {
                 }
             }.frame(minWidth:140,alignment:.leading)
             Spacer(minLength:4)
-            Button{quickOpen=true}label:{HStack(spacing:5){Image(systemName:"magnifyingglass");Text(shortcuts.binding(.palette).enabled ? shortcuts.binding(.palette).label:"Actions").font(.caption.monospaced())}}.buttonStyle(.bordered).help("Actions rapides, dépôts et branches · "+shortcuts.binding(.palette).label).disabled(store.busy || store.resolutionOpen)
-            Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.help("Actualiser l’état local "+shortcuts.binding(.refresh).label+" (sans contacter le distant)").disabled(store.busy || store.loading)
+            Button{quickOpen=true}label:{HStack(spacing:5){Image(systemName:"magnifyingglass");Text(shortcuts.binding(.palette).enabled ? shortcuts.binding(.palette).label:"Actions").font(.caption.monospaced())}}.buttonStyle(.bordered).help(L10n.text("Actions rapides, dépôts et branches · ", "Quick actions, repositories and branches · ")+shortcuts.binding(.palette).label).disabled(store.busy || store.resolutionOpen)
+            Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.help("Actualiser l’état local "+shortcuts.binding(.refresh).label+L10n.text(" (sans contacter le distant)", " (without contacting remote)")).disabled(store.busy || store.loading)
             Divider().frame(height:25)
-            Button{store.fetch()}label:{Label("Fetch",systemImage:"arrow.down.circle")}.disabled(gitActionsDisabled || store.snapshot?.remotes.isEmpty != false).help("Actualiser les références distantes, sans changer tes fichiers.")
+            Button{store.fetch()}label:{Label("Fetch",systemImage:"arrow.down.circle")}.disabled(gitActionsDisabled || store.snapshot?.remotes.isEmpty != false).help(L10n.text("Actualiser les références distantes, sans changer tes fichiers.", "Refresh remote references without changing your files."))
             Menu{
-                Button("Pull · avance rapide uniquement"){store.pull()}.disabled(store.snapshot.map{!WorkspaceActions.canPull($0,rebase:false)} ?? true)
-                Button("Pull avec rebase…"){store.pull(rebase:true)}.disabled(store.snapshot.map{!WorkspaceActions.canPull($0,rebase:true)} ?? true)
+                Button(L10n.text("Pull · avance rapide uniquement", "Pull · fast-forward only")){store.pull()}.disabled(store.snapshot.map{!WorkspaceActions.canPull($0,rebase:false)} ?? true)
+                Button(L10n.text("Pull avec rebase…", "Pull with rebase…")){store.pull(rebase:true)}.disabled(store.snapshot.map{!WorkspaceActions.canPull($0,rebase:true)} ?? true)
             }label:{Label("Pull",systemImage:"arrow.down.to.line")}.disabled(gitActionsDisabled || !(store.snapshot.map{WorkspaceActions.canPull($0,rebase:true)} ?? false)).help(pullHint)
             Button{store.push()}label:{Label(store.snapshot.map{RemoteState($0) == .unpublished} == true ? "Publier":"Push",systemImage:"arrow.up.to.line")}.buttonStyle(.borderedProminent).disabled(gitActionsDisabled || !(store.snapshot.map{WorkspaceActions.canPush($0)} ?? false)).help(pushHint)
             Menu{
-                Button("Comparer deux références…"){openReferenceComparison()}.disabled(!mayOpenAdvanced)
-                Button("Rebase interactif…"){openInteractiveRebase()}.disabled(!mayPlanRebase)
+                Button(L10n.text("Comparer deux références…", "Compare two references…")){openReferenceComparison()}.disabled(!mayOpenAdvanced)
+                Button(L10n.text("Rebase interactif…", "Interactive rebase…")){openInteractiveRebase()}.disabled(!mayPlanRebase)
                 Divider()
-                Button("Push forcé protégé (avec lease)…"){store.push(force:true)}.disabled(gitActionsDisabled || !(store.snapshot.map{WorkspaceActions.canLease($0)} ?? false))
+                Button(L10n.text("Push forcé protégé (avec lease)…", "Protected force push (with lease)…")){store.push(force:true)}.disabled(gitActionsDisabled || !(store.snapshot.map{WorkspaceActions.canLease($0)} ?? false))
                 Divider()
-                Button("Cloner un dépôt…"){store.showClone=true}
-                Button("Initialiser un dépôt…"){store.chooseInitFolder()}
+                Button(L10n.text("Cloner un dépôt…", "Clone repository…")){store.showClone=true}
+                Button(L10n.text("Initialiser un dépôt…", "Initialize repository…")){store.chooseInitFolder()}
                 Divider()
-                Button("Afficher dans Finder"){if let p=store.selected{NSWorkspace.shared.selectFile(nil,inFileViewerRootedAtPath:p)}}
+                Button(L10n.text("Afficher dans Finder", "Show in Finder")){if let p=store.selected{NSWorkspace.shared.selectFile(nil,inFileViewerRootedAtPath:p)}}
             }label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).frame(width:30).disabled(store.busy)
         }.controlSize(.regular).padding(.horizontal,15).padding(.vertical,10).background(.bar)
     }
@@ -1132,15 +1137,15 @@ struct WorkspaceView:View {
                     Spacer(minLength:2);VStack(alignment:.trailing,spacing:3){Text(f.untracked && GeneratedArtifact.detect(f.path) != nil ? "Cache local":kind.title).font(.caption2.weight(.medium)).foregroundStyle(f.untracked && GeneratedArtifact.detect(f.path) != nil ? .secondary:kind.color);if let stat{LineDelta(adds:stat.adds,deletes:stat.deletes,binary:stat.binary)}}}
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
-            Button{if staged{store.unstage(f)}else{store.stage(f)}}label:{Image(systemName:staged ? "minus.circle":"plus.circle").font(.system(size:16)).foregroundStyle(staged ? .secondary:accent)}.buttonStyle(.plain).help(f.conflict ? "Indexer la résolution":staged ? "Désindexer":"Indexer").disabled(store.busy)
+            Button{if staged{store.unstage(f)}else{store.stage(f)}}label:{Image(systemName:staged ? "minus.circle":"plus.circle").font(.system(size:16)).foregroundStyle(staged ? .secondary:accent)}.buttonStyle(.plain).help(f.conflict ? L10n.text("Indexer la résolution", "Stage resolution"):staged ? L10n.text("Désindexer", "Unstage"):L10n.text("Indexer", "Stage")).disabled(store.busy)
         }.padding(.horizontal,9).padding(.vertical,CGFloat(AsternodPreferences.rowPadding(density))).background(isSelected ? accent.opacity(0.12):Color.clear,in:RoundedRectangle(cornerRadius:7)).contextMenu{
-            if f.conflict{Button("Résoudre le conflit…"){openConflict(f)}.disabled(store.busy)}
-            Button("Ouvrir dans l’éditeur"){if let repo=store.selected{AsternodEditor.open(URL(fileURLWithPath:repo).appendingPathComponent(f.path),preferred:editor)}}
-            Button("Afficher dans le Finder"){if let repo=store.selected{NSWorkspace.shared.selectFile(URL(fileURLWithPath:repo).appendingPathComponent(f.path).path,inFileViewerRootedAtPath:repo)}}
-            if !f.untracked{Button("Historique du fichier…"){openFileHistory(f.oldPath ?? f.path,ref:"HEAD")}}
+            if f.conflict{Button(L10n.text("Résoudre le conflit…", "Resolve conflict…")){openConflict(f)}.disabled(store.busy)}
+            Button(L10n.text("Ouvrir dans l’éditeur", "Open in editor")){if let repo=store.selected{AsternodEditor.open(URL(fileURLWithPath:repo).appendingPathComponent(f.path),preferred:editor)}}
+            Button(L10n.text("Afficher dans le Finder", "Show in Finder")){if let repo=store.selected{NSWorkspace.shared.selectFile(URL(fileURLWithPath:repo).appendingPathComponent(f.path).path,inFileViewerRootedAtPath:repo)}}
+            if !f.untracked{Button(L10n.text("Historique du fichier…", "File history…")){openFileHistory(f.oldPath ?? f.path,ref:"HEAD")}}
             Divider()
-            if GitDiscard.canDiscard(f,mode:.working){Button(f.untracked ? "Mettre à la Corbeille…" : "Abandonner les modifications non indexées…",role:.destructive){store.discardFile(f,mode:.working)}.disabled(store.busy || store.snapshot?.operation.isEmpty != true)}
-            if GitDiscard.canDiscard(f,mode:.all){Button("Abandonner toutes les modifications…",role:.destructive){store.discardFile(f,mode:.all)}.disabled(store.busy || store.snapshot?.operation.isEmpty != true)}
+            if GitDiscard.canDiscard(f,mode:.working){Button(f.untracked ? L10n.text("Mettre à la Corbeille…", "Move to Trash…") : L10n.text("Abandonner les modifications non indexées…", "Discard unstaged changes…"),role:.destructive){store.discardFile(f,mode:.working)}.disabled(store.busy || store.snapshot?.operation.isEmpty != true)}
+            if GitDiscard.canDiscard(f,mode:.all){Button(L10n.text("Abandonner toutes les modifications…", "Discard all changes…"),role:.destructive){store.discardFile(f,mode:.all)}.disabled(store.busy || store.snapshot?.operation.isEmpty != true)}
         }
     }
     func fileGroup(_ title:String,files:[GitFile],staged:Bool,color:Color,stats:[String:ReviewStat]=[:])->some View{
@@ -1151,10 +1156,10 @@ struct WorkspaceView:View {
     }
     private var commitMessageFields:some View{
         VStack(alignment:.leading,spacing:5){
-            HStack{Text("Titre").font(.caption.weight(.semibold));Spacer();Text("\(commitText.count) car.").font(.caption2.monospacedDigit()).foregroundStyle(commitText.count>72 ? Color.orange:Color.secondary)}
-            TextField("Résumer les changements…",text:$commitText).textFieldStyle(.roundedBorder)
-            Text("Description (facultative)").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            TextEditor(text:$commitBody).font(.body).scrollContentBackground(.hidden).padding(5).frame(height:58).background(.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:8)).overlay(RoundedRectangle(cornerRadius:8).strokeBorder(.primary.opacity(0.09))).overlay(alignment:.topLeading){if commitBody.isEmpty{Text("Préciser le quoi et le pourquoi…").font(.caption).foregroundStyle(.tertiary).padding(9).allowsHitTesting(false)}}
+            HStack{Text(L10n.text("Titre", "Title")).font(.caption.weight(.semibold));Spacer();Text("\(commitText.count) car.").font(.caption2.monospacedDigit()).foregroundStyle(commitText.count>72 ? Color.orange:Color.secondary)}
+            TextField(L10n.text("Résumer les changements…", "Summarize changes…"),text:$commitText).textFieldStyle(.roundedBorder)
+            Text(L10n.text("Description (facultative)", "Description (optional)")).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            TextEditor(text:$commitBody).font(.body).scrollContentBackground(.hidden).padding(5).frame(height:58).background(.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:8)).overlay(RoundedRectangle(cornerRadius:8).strokeBorder(.primary.opacity(0.09))).overlay(alignment:.topLeading){if commitBody.isEmpty{Text(L10n.text("Préciser le quoi et le pourquoi…", "Describe what changed and why…")).font(.caption).foregroundStyle(.tertiary).padding(9).allowsHitTesting(false)}}
         }
     }
     @ViewBuilder func workingList(_ s:GitSnapshot)->some View {
@@ -1167,44 +1172,44 @@ struct WorkspaceView:View {
         let stagedStats=GitReview.parseStats(s.stagedNumstat)
         let workingStats=GitReview.parseStats(s.workingNumstat)
             VStack(alignment:.leading,spacing:0){
-                HStack{VStack(alignment:.leading,spacing:3){Text("Modifications locales").font(.headline);Text("\(s.files.count) fichier(s) · \(allStaged.count) indexé(s)").font(.caption).foregroundStyle(.secondary)};Spacer();Button{store.stageAll()}label:{Label("Tout indexer",systemImage:"plus.square.on.square").font(.caption.weight(.medium))}.buttonStyle(.borderless).disabled(s.files.isEmpty || store.busy || s.conflicts>0)}.padding(11)
+                HStack{VStack(alignment:.leading,spacing:3){Text(L10n.text("Modifications locales", "Local changes")).font(.headline);Text(L10n.text("\(s.files.count) fichier(s) · \(allStaged.count) indexé(s)", "\(s.files.count) file(s) · \(allStaged.count) staged")).font(.caption).foregroundStyle(.secondary)};Spacer();Button{store.stageAll()}label:{Label(L10n.text("Tout indexer", "Stage all"),systemImage:"plus.square.on.square").font(.caption.weight(.medium))}.buttonStyle(.borderless).disabled(s.files.isEmpty || store.busy || s.conflicts>0)}.padding(11)
                 if !s.files.isEmpty{
                     HStack(spacing:7){
                         Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
-                        TextField("Filtrer les fichiers…",text:$workingFilter).textFieldStyle(.plain).font(.caption)
+                        TextField(L10n.text("Filtrer les fichiers…", "Filter files…"),text:$workingFilter).textFieldStyle(.plain).font(.caption)
                         if !workingFilter.isEmpty{Text("\(visible.count)/\(s.files.count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary);Button{workingFilter=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
                     }.padding(7).background(.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:7)).padding(.horizontal,11).padding(.bottom,8)
                 }
                 Divider()
-                if s.files.isEmpty {ContentUnavailableView("Aucune modification",systemImage:"checkmark.circle",description:Text("Votre arbre de travail est propre.")).frame(maxHeight:.infinity)}
+                if s.files.isEmpty {ContentUnavailableView(L10n.text("Aucune modification", "No changes"),systemImage:"checkmark.circle",description:Text(L10n.text("Votre arbre de travail est propre.", "Your working tree is clean."))).frame(maxHeight:.infinity)}
                 else if visible.isEmpty{ContentUnavailableView.search(text:workingFilter).frame(maxHeight:.infinity)}
-                else{ScrollView{LazyVStack(alignment:.leading,spacing:12){if !conflicts.isEmpty{fileGroup("EN CONFLIT",files:conflicts,staged:false,color:.red)};if !unstaged.isEmpty{fileGroup("À AJOUTER AU COMMIT",files:unstaged,staged:false,color:.orange,stats:workingStats)};if !staged.isEmpty{fileGroup("PRÊTS POUR LE COMMIT",files:staged,staged:true,color:successColor,stats:stagedStats)};if !generated.isEmpty{VStack(alignment:.leading,spacing:4){fileGroup("GÉNÉRÉS AUTOMATIQUEMENT",files:generated,staged:false,color:.secondary);Text("Caches locaux · généralement à ignorer ou à mettre à la Corbeille.").font(.caption2).foregroundStyle(.secondary).padding(.horizontal,8)} }}.padding(7)}}
+                else{ScrollView{LazyVStack(alignment:.leading,spacing:12){if !conflicts.isEmpty{fileGroup("EN CONFLIT",files:conflicts,staged:false,color:.red)};if !unstaged.isEmpty{fileGroup(L10n.text("À AJOUTER AU COMMIT", "TO STAGE"),files:unstaged,staged:false,color:.orange,stats:workingStats)};if !staged.isEmpty{fileGroup("PRÊTS POUR LE COMMIT",files:staged,staged:true,color:successColor,stats:stagedStats)};if !generated.isEmpty{VStack(alignment:.leading,spacing:4){fileGroup(L10n.text("GÉNÉRÉS AUTOMATIQUEMENT", "AUTOMATICALLY GENERATED"),files:generated,staged:false,color:.secondary);Text(L10n.text("Caches locaux · généralement à ignorer ou à mettre à la Corbeille.", "Local caches · generally ignore or move to Trash.")).font(.caption2).foregroundStyle(.secondary).padding(.horizontal,8)} }}.padding(7)}}
                 Divider()
-                VStack(alignment:.leading,spacing:9){HStack{Text("Commit").font(.headline);Spacer();Button{if let repo=store.selected{assistantRequest=CommitAssistantRequest(repo:repo)}}label:{Image(systemName:"sparkles")}.buttonStyle(.borderless).help("Proposer un message de commit avec l’IA").disabled(store.busy || allStaged.isEmpty || !s.operation.isEmpty || s.conflicts>0);Badge(title:"\(allStaged.count) indexé(s)",color:successColor)}
+                VStack(alignment:.leading,spacing:9){HStack{Text("Commit").font(.headline);Spacer();Button{if let repo=store.selected{assistantRequest=CommitAssistantRequest(repo:repo)}}label:{Image(systemName:"sparkles")}.buttonStyle(.borderless).help(L10n.text("Proposer un message de commit avec l’IA", "Suggest commit message with AI")).disabled(store.busy || allStaged.isEmpty || !s.operation.isEmpty || s.conflicts>0);Badge(title:L10n.text("\(allStaged.count) indexé(s)", "\(allStaged.count) staged"),color:successColor)}
                     commitMessageFields
-                    Button{store.commit(CommitMessage(title:commitText,body:commitBody))}label:{HStack{Image(systemName:"checkmark.circle");Text("Créer le commit");Spacer();Text("\(allStaged.count) fichier(s)").font(.caption)}}.buttonStyle(.borderedProminent).controlSize(.large).disabled(store.busy || !CommitMessage(title:commitText,body:commitBody).isValid || allStaged.isEmpty || !s.operation.isEmpty || s.conflicts>0)
-                    Text(workingFilter.isEmpty ? "Seuls les fichiers indexés seront inclus.":"Le filtre est visuel : tous les fichiers indexés seront inclus.").font(.caption2).foregroundStyle(.secondary)
+                    Button{store.commit(CommitMessage(title:commitText,body:commitBody))}label:{HStack{Image(systemName:"checkmark.circle");Text(L10n.text("Créer le commit", "Create commit"));Spacer();Text("\(allStaged.count) fichier(s)").font(.caption)}}.buttonStyle(.borderedProminent).controlSize(.large).disabled(store.busy || !CommitMessage(title:commitText,body:commitBody).isValid || allStaged.isEmpty || !s.operation.isEmpty || s.conflicts>0)
+                    Text(workingFilter.isEmpty ? L10n.text("Seuls les fichiers indexés seront inclus.", "Only staged files will be included."):L10n.text("Le filtre est visuel : tous les fichiers indexés seront inclus.", "The filter is visual only: all staged files will be included.")).font(.caption2).foregroundStyle(.secondary)
                 }.padding(11).background(.bar)
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
     @ViewBuilder func workingDiff(_ s:GitSnapshot)->some View {
             VStack(alignment:.leading,spacing:0){
                 if let f=file {
-                    HStack(spacing:10){VStack(alignment:.leading,spacing:3){Text(URL(fileURLWithPath:f.path).lastPathComponent).font(.headline).lineLimit(1);Text(f.path).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)};Spacer();FocusDiffButton(focused:$focusDiff);if !f.conflict && f.oldPath==nil && s.operation.isEmpty{Menu{if GitDiscard.canDiscard(f,mode:.working){Button(f.untracked ? "Mettre à la Corbeille…" : "Abandonner les modifications non indexées…",role:.destructive){store.discardFile(f,mode:.working)}};if GitDiscard.canDiscard(f,mode:.all){Button("Abandonner toutes les modifications…",role:.destructive){store.discardFile(f,mode:.all)}}}label:{Label(f.untracked ? "Corbeille":"Abandonner",systemImage:"trash").font(.caption.weight(.medium)).foregroundStyle(.red)}.menuStyle(.borderlessButton).fixedSize().disabled(store.busy)};if f.conflict{Button("Résoudre le conflit…"){openConflict(f)}.buttonStyle(.borderedProminent).disabled(store.busy)}else{Button{if let repo=store.selected{AsternodEditor.open(URL(fileURLWithPath:repo).appendingPathComponent(f.path),preferred:editor)}}label:{Image(systemName:"arrow.up.right.square")}.help("Ouvrir dans l’éditeur configuré");Menu{Button("Modifications locales"){diffStaged=false;loadDiff(f)};Button("Modifications indexées"){diffStaged=true;loadDiff(f)}}label:{Label(diffStaged ? "Indexé":"Local",systemImage:"arrow.left.arrow.right")}.menuStyle(.borderlessButton).fixedSize().disabled(f.untracked)}}.padding(14)
-                    HStack(spacing:6){Image(systemName:f.untracked ? "doc.badge.plus":diffStaged ? "checkmark.circle.fill":"pencil.circle").foregroundStyle(diffStaged ? successColor:.secondary);Text(f.untracked ? "Nouveau fichier local · absent du prochain commit":diffStaged ? "Changements déjà inclus dans le prochain commit":"Changements locaux non inclus dans le prochain commit").font(.caption.weight(.medium)).foregroundStyle(.secondary);Spacer()}.padding(.horizontal,14).padding(.bottom,9)
-                    if f.conflict{HStack{Image(systemName:"exclamationmark.triangle");Text("Choisissez les modifications à conserver dans l’éditeur de conflits, puis indexez le résultat.").font(.caption);Spacer()}.foregroundStyle(.orange).padding(10).background(Color.orange.opacity(0.1))}
+                    HStack(spacing:10){VStack(alignment:.leading,spacing:3){Text(URL(fileURLWithPath:f.path).lastPathComponent).font(.headline).lineLimit(1);Text(f.path).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)};Spacer();FocusDiffButton(focused:$focusDiff);if !f.conflict && f.oldPath==nil && s.operation.isEmpty{Menu{if GitDiscard.canDiscard(f,mode:.working){Button(f.untracked ? L10n.text("Mettre à la Corbeille…", "Move to Trash…") : L10n.text("Abandonner les modifications non indexées…", "Discard unstaged changes…"),role:.destructive){store.discardFile(f,mode:.working)}};if GitDiscard.canDiscard(f,mode:.all){Button(L10n.text("Abandonner toutes les modifications…", "Discard all changes…"),role:.destructive){store.discardFile(f,mode:.all)}}}label:{Label(f.untracked ? L10n.text("Corbeille", "Trash"):L10n.text("Abandonner", "Discard"),systemImage:"trash").font(.caption.weight(.medium)).foregroundStyle(.red)}.menuStyle(.borderlessButton).fixedSize().disabled(store.busy)};if f.conflict{Button(L10n.text("Résoudre le conflit…", "Resolve conflict…")){openConflict(f)}.buttonStyle(.borderedProminent).disabled(store.busy)}else{Button{if let repo=store.selected{AsternodEditor.open(URL(fileURLWithPath:repo).appendingPathComponent(f.path),preferred:editor)}}label:{Image(systemName:"arrow.up.right.square")}.help(L10n.text("Ouvrir dans l’éditeur configuré", "Open in configured editor"));Menu{Button(L10n.text("Modifications locales", "Local changes")){diffStaged=false;loadDiff(f)};Button(L10n.text("Modifications indexées", "Staged changes")){diffStaged=true;loadDiff(f)}}label:{Label(diffStaged ? L10n.text("Indexé", "Staged"):"Local",systemImage:"arrow.left.arrow.right")}.menuStyle(.borderlessButton).fixedSize().disabled(f.untracked)}}.padding(14)
+                    HStack(spacing:6){Image(systemName:f.untracked ? "doc.badge.plus":diffStaged ? "checkmark.circle.fill":"pencil.circle").foregroundStyle(diffStaged ? successColor:.secondary);Text(f.untracked ? L10n.text("Nouveau fichier local · absent du prochain commit", "New local file · excluded from next commit"):diffStaged ? L10n.text("Changements déjà inclus dans le prochain commit", "Changes already included in next commit"):L10n.text("Changements locaux non inclus dans le prochain commit", "Local changes excluded from next commit")).font(.caption.weight(.medium)).foregroundStyle(.secondary);Spacer()}.padding(.horizontal,14).padding(.bottom,9)
+                    if f.conflict{HStack{Image(systemName:"exclamationmark.triangle");Text(L10n.text("Choisissez les modifications à conserver dans l’éditeur de conflits, puis indexez le résultat.", "Choose changes to keep in the conflict editor, then stage the result.")).font(.caption);Spacer()}.foregroundStyle(.orange).padding(10).background(Color.orange.opacity(0.1))}
                     Divider();if !f.conflict && !f.untracked && f.oldPath==nil && s.operation.isEmpty,let patch=try? PartialPatch.parse(diff){PartialReviewPanel(patch:patch,raw:diff,staged:diffStaged,isBusy:store.busy){selection,action in store.applyPartial(file:f,raw:diff,selected:selection,action:action)}.id(f.path+"-"+String(diffStaged))}else{DiffDisplay(diff:diff,generated:GeneratedArtifact.detect(f.path),kind:f.untracked ? .untracked:ChangeKind(diffStaged ? String(f.code.prefix(1)):String(f.code.suffix(1))))}
-                }else{VStack(spacing:13){Image(systemName:"doc.text.magnifyingglass").font(.system(size:42,weight:.ultraLight)).foregroundStyle(accent.opacity(0.65));Text("Inspecter les changements").font(.title3.weight(.semibold));Text("Sélectionnez un fichier à droite pour comparer\nles modifications ligne par ligne.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)}.frame(maxWidth:.infinity,maxHeight:.infinity)}
+                }else{VStack(spacing:13){Image(systemName:"doc.text.magnifyingglass").font(.system(size:42,weight:.ultraLight)).foregroundStyle(accent.opacity(0.65));Text(L10n.text("Inspecter les changements", "Inspect changes")).font(.title3.weight(.semibold));Text(L10n.text("Sélectionnez un fichier à droite pour comparer\nles modifications ligne par ligne.", "Select a file on the right to compare\nchanges line by line.")).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)}.frame(maxWidth:.infinity,maxHeight:.infinity)}
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
     func loadDiff(_ f:GitFile){
-        guard let repo=store.selected else{return};let token=UUID();selectionToken=token;let stage=diffStaged;let key=repo+"|"+f.path+"|"+String(stage);if lastDiffKey != key{lastDiffKey=key;diff="Chargement…"}
+        guard let repo=store.selected else{return};let token=UUID();selectionToken=token;let stage=diffStaged;let key=repo+"|"+f.path+"|"+String(stage);if lastDiffKey != key{lastDiffKey=key;diff=L10n.text("Chargement…", "Loading…")}
         Task {let output=await Task.detached(priority:.utility){() -> String in
             var args=["--literal-pathspecs","diff","--no-ext-diff","--no-textconv","--color=never"]
             if stage{args.append("--cached")}
             if f.untracked && !stage{args += ["--no-index","--","/dev/null",f.path]}else{args += ["--",f.path]; if let old=f.oldPath{args.append(old)}}
             let r=Git.read(repo,args)
-            let t=String(r.text.prefix(120_000));return t.isEmpty ? "Aucune différence pour cette sélection.":t+(r.text.count>120_000 ? "\n… aperçu tronqué":"")
+            let t=String(r.text.prefix(120_000));return t.isEmpty ? L10n.text("Aucune différence pour cette sélection.", "No differences for this selection."):t+(r.text.count>120_000 ? L10n.text("\n… aperçu tronqué", "\n… truncated preview"):"")
         }.value
         if selectionToken==token,store.selected==repo,diff != output {diff=output}}
     }
@@ -1217,10 +1222,10 @@ struct WorkspaceView:View {
         }
     }
     func inspectBranchFile(_ file:ReviewFile){
-        guard let repo=store.selected,let review=branchReview else{return};branchFile=file;branchPreview="Chargement…";let token=UUID();branchToken=token
+        guard let repo=store.selected,let review=branchReview else{return};branchFile=file;branchPreview=L10n.text("Chargement…", "Loading…");let token=UUID();branchToken=token
         Task{let result=await Task.detached(priority:.utility){Result{try GitReview.file(repo,review:review,file:file,branch:true)}}.value
             guard branchToken==token,store.selected==repo else{return}
-            switch result{case .success(let out):branchPreview=out.isEmpty ? "Aucun diff textuel.":String(out.prefix(150_000))+(out.count>150_000 ? "\n… aperçu tronqué":"")
+            switch result{case .success(let out):branchPreview=out.isEmpty ? L10n.text("Aucun diff textuel.", "No text diff."):String(out.prefix(150_000))+(out.count>150_000 ? L10n.text("\n… aperçu tronqué", "\n… truncated preview"):"")
             case .failure(let e):branchPreview=e.localizedDescription}
         }
     }
@@ -1283,10 +1288,10 @@ struct WorkspaceView:View {
                 .overlay(alignment:.leading){if selected{Rectangle().fill(accent).frame(width:3)}}
                 .overlay(alignment:.bottom){Rectangle().fill(Color.primary.opacity(0.055)).frame(height:1).padding(.leading,width)}
         }.buttonStyle(.plain).contextMenu{
-            Button("Comparer avec HEAD…"){openReferenceComparison(left:row.id,right:"HEAD")}.disabled(!mayOpenAdvanced)
-            Button("Rebase interactif depuis ce commit…"){openInteractiveRebase(base:row.id)}.disabled(!mayPlanRebase || row.id==store.snapshot?.head)
+            Button(L10n.text("Comparer avec HEAD…", "Compare with HEAD…")){openReferenceComparison(left:row.id,right:"HEAD")}.disabled(!mayOpenAdvanced)
+            Button(L10n.text("Rebase interactif depuis ce commit…", "Interactive rebase from this commit…")){openInteractiveRebase(base:row.id)}.disabled(!mayPlanRebase || row.id==store.snapshot?.head)
             Divider()
-            Button("Copier le SHA"){let pb=NSPasteboard.general;pb.clearContents();pb.setString(row.id,forType:.string)}
+            Button(L10n.text("Copier le SHA", "Copy SHA")){let pb=NSPasteboard.general;pb.clearContents();pb.setString(row.id,forType:.string)}
         }
     }
     func graphPanel(_ s:GitSnapshot,available:CGFloat)->some View{
@@ -1298,30 +1303,30 @@ struct WorkspaceView:View {
         let matches=Set(graphMatches.map(\.id))
         return VStack(alignment:.leading,spacing:0){
                 HStack(spacing:10){
-                    VStack(alignment:.leading,spacing:3){Text("Historique").font(.headline);Text("\(rows.count) commits\(graphResult?.hasMore == true ? " affichés" : "") · \(columns) voie\(columns>1 ? "s":"")").font(.caption).foregroundStyle(.secondary)}
+                    VStack(alignment:.leading,spacing:3){Text(L10n.text("Historique", "History")).font(.headline);Text("\(rows.count) commits\(graphResult?.hasMore == true ? " affichés" : "") · \(columns) voie\(columns>1 ? "s":"")").font(.caption).foregroundStyle(.secondary)}
                     Spacer(minLength:6)
-                    Button{openReferenceComparison()}label:{Image(systemName:"rectangle.split.2x1")}.buttonStyle(.borderless).help("Comparer deux références Git · "+shortcuts.binding(.compare).label).disabled(!mayOpenAdvanced)
-                    Button{openInteractiveRebase()}label:{Image(systemName:"arrow.triangle.branch")}.buttonStyle(.borderless).help("Rebase interactif · "+shortcuts.binding(.interactiveRebase).label).disabled(!mayPlanRebase)
-                    Button{jumpToHead()}label:{Label("HEAD",systemImage:"location").font(.caption)}.buttonStyle(.borderless).help("Aller au commit de la branche active").disabled(s.head.isEmpty)
-                    Menu{Picker("Périmètre",selection:$graphAll){Text("Toutes les branches").tag(true);Text("Branche active").tag(false)}}label:{Label(graphAll ? "Toutes":"Active",systemImage:"line.3.horizontal.decrease")}.menuStyle(.borderlessButton).fixedSize()
-                    Menu{Picker("Espacement des voies",selection:$graphLaneScale){Text("Compact").tag(0.75);Text("Normal").tag(1.0);Text("Large").tag(1.35)}}label:{Image(systemName:"slider.horizontal.3")}.menuStyle(.borderlessButton).frame(width:30).help("Espacement du graphe")
-                    Button{reloadGraph()}label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.borderless).help("Actualiser le graphe")
+                    Button{openReferenceComparison()}label:{Image(systemName:"rectangle.split.2x1")}.buttonStyle(.borderless).help(L10n.text("Comparer deux références Git · ", "Compare two Git references · ")+shortcuts.binding(.compare).label).disabled(!mayOpenAdvanced)
+                    Button{openInteractiveRebase()}label:{Image(systemName:"arrow.triangle.branch")}.buttonStyle(.borderless).help(L10n.text("Rebase interactif · ", "Interactive rebase · ")+shortcuts.binding(.interactiveRebase).label).disabled(!mayPlanRebase)
+                    Button{jumpToHead()}label:{Label("HEAD",systemImage:"location").font(.caption)}.buttonStyle(.borderless).help(L10n.text("Aller au commit de la branche active", "Go to active branch commit")).disabled(s.head.isEmpty)
+                    Menu{Picker(L10n.text("Périmètre", "Scope"),selection:$graphAll){Text(L10n.text("Toutes les branches", "All branches")).tag(true);Text(L10n.text("Branche active", "Active branch")).tag(false)}}label:{Label(graphAll ? "Toutes":"Active",systemImage:"line.3.horizontal.decrease")}.menuStyle(.borderlessButton).fixedSize()
+                    Menu{Picker(L10n.text("Espacement des voies", "Lane spacing"),selection:$graphLaneScale){Text("Compact").tag(0.75);Text("Normal").tag(1.0);Text(L10n.text("Large", "Wide")).tag(1.35)}}label:{Image(systemName:"slider.horizontal.3")}.menuStyle(.borderlessButton).frame(width:30).help(L10n.text("Espacement du graphe", "Graph spacing"))
+                    Button{reloadGraph()}label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.borderless).help(L10n.text("Actualiser le graphe", "Refresh graph"))
                 }.padding(.horizontal,13).padding(.vertical,9)
                 HStack(spacing:8){
-                    Button{graphSearchFocus=true}label:{Image(systemName:"magnifyingglass").foregroundStyle(.secondary)}.buttonStyle(.plain).help("Rechercher un commit · "+shortcuts.binding(.graphSearch).label)
-                    TextField("Rechercher un commit, une branche, un SHA…",text:$graphSearch).textFieldStyle(.plain).focused($graphSearchFocus).onSubmit{selectGraphMatch(0)}
-                    if !graphSearch.isEmpty{Text(matches.isEmpty ? "Aucun résultat":graphCursor<0 ? "\(matches.count) résultat(s)":"\(graphCursor+1) / \(matches.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary);Button{selectGraphMatch(-1)}label:{Image(systemName:"chevron.up")}.buttonStyle(.borderless).disabled(matches.isEmpty);Button{selectGraphMatch(1)}label:{Image(systemName:"chevron.down")}.buttonStyle(.borderless).disabled(matches.isEmpty);Button{graphSearch=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
+                    Button{graphSearchFocus=true}label:{Image(systemName:"magnifyingglass").foregroundStyle(.secondary)}.buttonStyle(.plain).help(L10n.text("Rechercher un commit · ", "Search commits · ")+shortcuts.binding(.graphSearch).label)
+                    TextField(L10n.text("Rechercher un commit, une branche, un SHA…", "Search commit, branch or SHA…"),text:$graphSearch).textFieldStyle(.plain).focused($graphSearchFocus).onSubmit{selectGraphMatch(0)}
+                    if !graphSearch.isEmpty{Text(matches.isEmpty ? L10n.text("Aucun résultat", "No results"):graphCursor<0 ? L10n.text("\(matches.count) résultat(s)", "\(matches.count) result(s)"):"\(graphCursor+1) / \(matches.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary);Button{selectGraphMatch(-1)}label:{Image(systemName:"chevron.up")}.buttonStyle(.borderless).disabled(matches.isEmpty);Button{selectGraphMatch(1)}label:{Image(systemName:"chevron.down")}.buttonStyle(.borderless).disabled(matches.isEmpty);Button{graphSearch=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
                 }.padding(7).background(.primary.opacity(0.06),in:RoundedRectangle(cornerRadius:7)).padding(.horizontal,12).padding(.bottom,8)
-                HStack(spacing:10){Text("GRAPHE").frame(width:graphWidth,alignment:.center);Text("COMMIT").frame(maxWidth:.infinity,alignment:.leading);if wide && graphShowAuthor{Text("AUTEUR").frame(width:100,alignment:.leading)};if graphShowDate{Text("DATE").frame(width:65,alignment:.leading)};if wide && graphShowSHA{Text("SHA").frame(width:76,alignment:.trailing)}}.font(.system(size:9,weight:.semibold)).tracking(0.55).foregroundStyle(.secondary).padding(.trailing,12).padding(.vertical,6).background(.primary.opacity(0.045))
+                HStack(spacing:10){Text(L10n.text("GRAPHE", "GRAPH")).frame(width:graphWidth,alignment:.center);Text("COMMIT").frame(maxWidth:.infinity,alignment:.leading);if wide && graphShowAuthor{Text(L10n.text("AUTEUR", "AUTHOR")).frame(width:100,alignment:.leading)};if graphShowDate{Text("DATE").frame(width:65,alignment:.leading)};if wide && graphShowSHA{Text("SHA").frame(width:76,alignment:.trailing)}}.font(.system(size:9,weight:.semibold)).tracking(0.55).foregroundStyle(.secondary).padding(.trailing,12).padding(.vertical,6).background(.primary.opacity(0.045))
                 Divider()
-                if !graphError.isEmpty{ContentUnavailableView("Historique indisponible",systemImage:"exclamationmark.triangle",description:Text(graphError)).frame(maxWidth:.infinity,maxHeight:.infinity)}
-                else if graphLoading && rows.isEmpty{ProgressView("Lecture du graphe…").frame(maxWidth:.infinity,maxHeight:.infinity)}
-                else if rows.isEmpty{ContentUnavailableView("Aucun commit",systemImage:"point.topleft.down.to.point.bottomright.curvepath").frame(maxWidth:.infinity,maxHeight:.infinity)}
+                if !graphError.isEmpty{ContentUnavailableView(L10n.text("Historique indisponible", "History unavailable"),systemImage:"exclamationmark.triangle",description:Text(graphError)).frame(maxWidth:.infinity,maxHeight:.infinity)}
+                else if graphLoading && rows.isEmpty{ProgressView(L10n.text("Lecture du graphe…", "Reading graph…")).frame(maxWidth:.infinity,maxHeight:.infinity)}
+                else if rows.isEmpty{ContentUnavailableView(L10n.text("Aucun commit", "No commits"),systemImage:"point.topleft.down.to.point.bottomright.curvepath").frame(maxWidth:.infinity,maxHeight:.infinity)}
                 else{ScrollViewReader{proxy in ScrollView{
                     LazyVStack(alignment:.leading,spacing:0){
-                        Button{selectWorking()}label:{HStack(spacing:10){Image(systemName:s.dirty ? "circle.dashed":"checkmark.circle").foregroundStyle(s.dirty ? .orange:successColor).frame(width:graphWidth);VStack(alignment:.leading,spacing:3){Text(s.dirty ? "Modifications en cours":"Arbre de travail").font(.system(size:12,weight:.semibold));Text(s.dirty ? "\(s.files.count) fichier(s) · \(s.files.filter(\.staged).count) indexé(s)":"Aucune modification locale").font(.caption2).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right").foregroundStyle(.secondary)}.padding(.trailing,12).frame(height:42).background(tab == .changes ? accent.opacity(0.13):Color.primary.opacity(0.035))}.buttonStyle(.plain).id("working-tree")
+                        Button{selectWorking()}label:{HStack(spacing:10){Image(systemName:s.dirty ? "circle.dashed":"checkmark.circle").foregroundStyle(s.dirty ? .orange:successColor).frame(width:graphWidth);VStack(alignment:.leading,spacing:3){Text(s.dirty ? "Modifications en cours":L10n.text("Arbre de travail", "Working tree")).font(.system(size:12,weight:.semibold));Text(s.dirty ? L10n.text("\(s.files.count) fichier(s) · \(s.files.filter(\.staged).count) indexé(s)", "\(s.files.count) file(s) · \(s.files.filter(\.staged).count) staged"):"Aucune modification locale").font(.caption2).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right").foregroundStyle(.secondary)}.padding(.trailing,12).frame(height:42).background(tab == .changes ? accent.opacity(0.13):Color.primary.opacity(0.035))}.buttonStyle(.plain).id("working-tree")
                         ForEach(rows){row in graphCommitRow(row,width:graphWidth,step:step,matched:matches.contains(row.id),wide:wide).id(row.id)}
-                        if graphResult?.hasMore==true{HStack{Spacer();Button(graphLoading ? "Chargement…":graphLimit>=5000 ? "Limite de 5 000 commits":"Afficher \(pageSize) commits de plus"){graphLimit=AsternodPreferences.nextPage(graphLimit,page:pageSize);reloadGraph()}.buttonStyle(.bordered).disabled(graphLoading || graphLimit>=5000);Spacer()}.padding(12)}
+                        if graphResult?.hasMore==true{HStack{Spacer();Button(graphLoading ? L10n.text("Chargement…", "Loading…"):graphLimit>=5000 ? L10n.text("Limite de 5 000 commits", "5,000 commit limit"):L10n.text("Afficher \(pageSize) commits de plus", "Show \(pageSize) more commits")){graphLimit=AsternodPreferences.nextPage(graphLimit,page:pageSize);reloadGraph()}.buttonStyle(.bordered).disabled(graphLoading || graphLimit>=5000);Spacer()}.padding(12)}
                     }
                 }.onChange(of:graphJump){_,_ in if let target=graphTarget{withAnimation(.easeInOut(duration:0.2)){proxy.scrollTo(target,anchor:target=="working-tree" ? .top:.center)}}}}}
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
@@ -1336,37 +1341,41 @@ struct WorkspaceView:View {
         }
     }
     func inspectCommitFile(_ file:ReviewFile){
-        guard let repo=store.selected,let review=commitReview else{return};selectedCommitFile=file;commitPreview="Chargement…";let token=UUID();historyToken=token
+        guard let repo=store.selected,let review=commitReview else{return};selectedCommitFile=file;commitPreview=L10n.text("Chargement…", "Loading…");let token=UUID();historyToken=token
         Task{let result=await Task.detached(priority:.utility){Result{try GitReview.file(repo,review:review,file:file,branch:false)}}.value
             guard historyToken==token,store.selected==repo else{return}
-            switch result{case .success(let out):commitPreview=out.isEmpty ? "Aucun diff textuel.":String(out.prefix(150_000))+(out.count>150_000 ? "\n… aperçu tronqué":"")
+            switch result{case .success(let out):commitPreview=out.isEmpty ? L10n.text("Aucun diff textuel.", "No text diff."):String(out.prefix(150_000))+(out.count>150_000 ? L10n.text("\n… aperçu tronqué", "\n… truncated preview"):"")
             case .failure(let e):commitPreview=e.localizedDescription}
         }
     }
-    func stashes(_ s:GitSnapshot)->some View{VStack(alignment:.leading,spacing:12){HStack{TextField("Nom du stash (facultatif)",text:$stashName).textFieldStyle(.roundedBorder);Button{store.stash(stashName)}label:{Label("Stash des modifications",systemImage:"tray.and.arrow.down")}.buttonStyle(.borderedProminent).disabled(!s.dirty || store.busy)}.padding(16);if s.stashes.isEmpty {ContentUnavailableView("Aucun stash",systemImage:"tray",description:Text("Les modifications mises de côté apparaîtront ici.")).frame(maxHeight:.infinity)}else{List(s.stashes){st in HStack{VStack(alignment:.leading){Text(st.ref).font(.system(.subheadline,design:.monospaced));Text(st.message).font(.caption).foregroundStyle(.secondary)};Spacer();Button("Appliquer"){store.apply(st,pop:false)};Button("Appliquer et retirer"){store.apply(st,pop:true)}}.padding(.vertical,6).disabled(store.busy)}}}}
-    func worktrees(_ s:GitSnapshot)->some View{List(s.worktrees){w in HStack{Image(systemName:"folder.badge.gearshape").foregroundStyle(accent);VStack(alignment:.leading,spacing:4){Text(URL(fileURLWithPath:w.path).lastPathComponent).font(.headline);Text(w.path).lineLimit(1).truncationMode(.middle).font(.caption).foregroundStyle(.secondary);Text(w.branch).font(.caption.monospaced())};Spacer();if w.path==store.selected{Badge(title:"ACTIF",color:accent)}else{Button("Ouvrir"){store.select(w.path)}.disabled(store.busy)}}.padding(.vertical,6)}}
-    var footer:some View{VStack(alignment:.leading,spacing:0){HStack{if store.busy{ProgressView().controlSize(.small)}else{Circle().fill(store.failed ? Color.red:accent).frame(width:7,height:7)};Text(store.message.isEmpty ? "État local · aucune opération automatique":store.message).font(.caption).lineLimit(1).foregroundStyle(store.failed ? Color.red:.secondary);Spacer();Button{settingsTab="shortcuts";openSettings()}label:{Label("Raccourcis",systemImage:"keyboard").font(.caption)}.buttonStyle(.borderless).foregroundStyle(.secondary).help("Consulter et personnaliser les raccourcis");if let date=store.refreshed{Text(date,style:.time).font(.caption).foregroundStyle(.secondary)};if !store.result.isEmpty{Button(logVisible ? "Masquer":"Détails"){logVisible.toggle()}.buttonStyle(.borderless)}}.padding(.horizontal,16).padding(.vertical,9);if (logVisible || store.failed) && !store.result.isEmpty{ScrollView{Text(store.result).font(.system(size:11,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(10)}.frame(maxHeight:120).background(Color.primary.opacity(0.04))}}}
+    func stashes(_ s:GitSnapshot)->some View{VStack(alignment:.leading,spacing:12){HStack{TextField(L10n.text("Nom du stash (facultatif)", "Stash name (optional)"),text:$stashName).textFieldStyle(.roundedBorder);Button{store.stash(stashName)}label:{Label(L10n.text("Stash des modifications", "Stashed changes"),systemImage:"tray.and.arrow.down")}.buttonStyle(.borderedProminent).disabled(!s.dirty || store.busy)}.padding(16);if s.stashes.isEmpty {ContentUnavailableView(L10n.text("Aucun stash", "No stashes"),systemImage:"tray",description:Text(L10n.text("Les modifications mises de côté apparaîtront ici.", "Stashed changes will appear here."))).frame(maxHeight:.infinity)}else{List(s.stashes){st in HStack{VStack(alignment:.leading){Text(st.ref).font(.system(.subheadline,design:.monospaced));Text(st.message).font(.caption).foregroundStyle(.secondary)};Spacer();Button(L10n.text("Appliquer", "Apply")){store.apply(st,pop:false)};Button(L10n.text("Appliquer et retirer", "Apply and drop")){store.apply(st,pop:true)}}.padding(.vertical,6).disabled(store.busy)}}}}
+    func worktrees(_ s:GitSnapshot)->some View{List(s.worktrees){w in HStack{Image(systemName:"folder.badge.gearshape").foregroundStyle(accent);VStack(alignment:.leading,spacing:4){Text(URL(fileURLWithPath:w.path).lastPathComponent).font(.headline);Text(w.path).lineLimit(1).truncationMode(.middle).font(.caption).foregroundStyle(.secondary);Text(w.branch).font(.caption.monospaced())};Spacer();if w.path==store.selected{Badge(title:"ACTIF",color:accent)}else{Button(L10n.text("Ouvrir", "Open")){store.select(w.path)}.disabled(store.busy)}}.padding(.vertical,6)}}
+    var footer:some View{VStack(alignment:.leading,spacing:0){HStack{if store.busy{ProgressView().controlSize(.small)}else{Circle().fill(store.failed ? Color.red:accent).frame(width:7,height:7)};Text(store.message.isEmpty ? L10n.text("État local · aucune opération automatique", "Local state · no automatic operation"):store.message).font(.caption).lineLimit(1).foregroundStyle(store.failed ? Color.red:.secondary);Spacer();Button{settingsTab="shortcuts";openSettings()}label:{Label(L10n.text("Raccourcis", "Shortcuts"),systemImage:"keyboard").font(.caption)}.buttonStyle(.borderless).foregroundStyle(.secondary).help(L10n.text("Consulter et personnaliser les raccourcis", "View and customize shortcuts"));if let date=store.refreshed{Text(date,style:.time).font(.caption).foregroundStyle(.secondary)};if !store.result.isEmpty{Button(logVisible ? "Masquer":L10n.text("Détails", "Details")){logVisible.toggle()}.buttonStyle(.borderless)}}.padding(.horizontal,16).padding(.vertical,9);if (logVisible || store.failed) && !store.result.isEmpty{ScrollView{Text(store.result).font(.system(size:11,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(10)}.frame(maxHeight:120).background(Color.primary.opacity(0.04))}}}
 }
 
 struct MenuPanel:View{
+    @AppStorage(L10n.storageKey) private var interfaceLanguage=InterfaceLanguage.french
     @AppStorage("gitlaneTheme") private var theme="system"
     @ObservedObject var store:Workspace
     @Environment(\.openWindow) private var openWindow
-    var body:some View{VStack(alignment:.leading,spacing:13){
-        HStack(spacing:9){LaneMark(size:32);VStack(alignment:.leading,spacing:1){Text("Asternod").font(.system(size:17,weight:.semibold,design:.rounded));Text("Dépôts locaux").font(.caption2).foregroundStyle(.secondary)};Spacer();Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.borderless)}
+    var body:some View{
+        let _ = interfaceLanguage
+        VStack(alignment:.leading,spacing:13){
+        HStack(spacing:9){LaneMark(size:32);VStack(alignment:.leading,spacing:1){Text("Asternod").font(.system(size:17,weight:.semibold,design:.rounded));Text(L10n.text("Dépôts locaux", "Local repositories")).font(.caption2).foregroundStyle(.secondary)};Spacer();Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.borderless)}
         Divider()
-        Picker("Dépôt",selection:$store.selected){Text("Sélectionner…").tag(String?.none);ForEach(store.repos){r in Text(r.name).tag(Optional(r.path))}}.disabled(store.busy || store.resolutionOpen)
-        if let s=store.snapshot{HStack{Label(s.branch,systemImage:"arrow.triangle.branch").font(.system(.subheadline,design:.monospaced)).lineLimit(1);Spacer();Badge(title:"↑\(s.ahead) ↓\(s.behind)",color:accent)};HStack{Badge(title:"\(s.files.count) modifié(s)",color:s.dirty ? .orange:successColor);Badge(title:"\(s.files.filter(\.staged).count) indexé(s)",color:.secondary);Spacer()};if !s.operation.isEmpty || s.conflicts>0{Label(s.operation.isEmpty ? "Conflits à résoudre":"\(s.operation) en cours",systemImage:"exclamationmark.triangle").foregroundStyle(.orange).font(.caption)}
+        Picker(L10n.text("Dépôt", "Repository"),selection:$store.selected){Text(L10n.text("Sélectionner…", "Select…")).tag(String?.none);ForEach(store.repos){r in Text(r.name).tag(Optional(r.path))}}.disabled(store.busy || store.resolutionOpen)
+        if let s=store.snapshot{HStack{Label(s.branch,systemImage:"arrow.triangle.branch").font(.system(.subheadline,design:.monospaced)).lineLimit(1);Spacer();Badge(title:"↑\(s.ahead) ↓\(s.behind)",color:accent)};HStack{Badge(title:L10n.text("\(s.files.count) modifié(s)", "\(s.files.count) modified"),color:s.dirty ? .orange:successColor);Badge(title:L10n.text("\(s.files.filter(\.staged).count) indexé(s)", "\(s.files.filter(\.staged).count) staged"),color:.secondary);Spacer()};if !s.operation.isEmpty || s.conflicts>0{Label(s.operation.isEmpty ? L10n.text("Conflits à résoudre", "Conflicts to resolve"):"\(s.operation) en cours",systemImage:"exclamationmark.triangle").foregroundStyle(.orange).font(.caption)}
             HStack(spacing:8){Button{store.fetch()}label:{Label("Fetch",systemImage:"arrow.clockwise").frame(maxWidth:.infinity)};Button{store.pull()}label:{Label("Pull",systemImage:"arrow.down").frame(maxWidth:.infinity)};Button{store.push()}label:{Label("Push",systemImage:"arrow.up").frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent)}.controlSize(.large).disabled(store.busy)
             HStack{Menu("Branches"){ForEach(s.branches.filter{!$0.remote && $0.name != s.branch}){b in Button(b.name){store.switchBranch(b)}}}.disabled(store.busy);Button("Stash"){store.stash("")}.disabled(store.busy || !s.dirty);Button("Commit…"){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true)}}
-        }else{Text("Sélectionnez un dépôt local.").foregroundStyle(.secondary).font(.caption)}
+        }else{Text(L10n.text("Sélectionnez un dépôt local.", "Select a local repository.")).foregroundStyle(.secondary).font(.caption)}
         Divider()
-        Button{openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true)}label:{Label("Ouvrir Asternod",systemImage:"rectangle.on.rectangle").frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent).controlSize(.large)
-        HStack{Button("Ajouter"){store.chooseFolder(scan:false)}.buttonStyle(.borderless);Button("Cloner"){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true);store.showClone=true}.buttonStyle(.borderless);Spacer();SettingsLink{Label("Réglages",systemImage:"gearshape")}.buttonStyle(.borderless);Button("Quitter"){NSApp.terminate(nil)}.buttonStyle(.borderless).disabled(store.busy)}
+        Button{openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true)}label:{Label(L10n.text("Ouvrir Asternod", "Open Asternod"),systemImage:"rectangle.on.rectangle").frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent).controlSize(.large)
+        HStack{Button(L10n.text("Ajouter", "Add")){store.chooseFolder(scan:false)}.buttonStyle(.borderless);Button(L10n.text("Cloner", "Clone")){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true);store.showClone=true}.buttonStyle(.borderless);Spacer();SettingsLink{Label(L10n.text("Réglages", "Settings"),systemImage:"gearshape")}.buttonStyle(.borderless);Button(L10n.text("Quitter", "Quit")){NSApp.terminate(nil)}.buttonStyle(.borderless).disabled(store.busy)}
         if !store.message.isEmpty{Text(store.message).font(.caption).lineLimit(2).foregroundStyle(store.failed ? Color.red:.secondary)}
     }.padding(17).frame(width:370).tint(accent).preferredColorScheme(theme=="light" ? .light:theme=="dark" ? .dark:nil).onAppear{if !store.busy{store.refresh()}}}
 }
 struct AsternodCommands:Commands{
+    @AppStorage(L10n.storageKey) private var interfaceLanguage=InterfaceLanguage.french
     @ObservedObject var store:Workspace
     @Environment(\.openWindow) private var openWindow
     @AppStorage(ShortcutConfiguration.storageKey) private var shortcutData=""
@@ -1378,14 +1387,16 @@ struct AsternodCommands:Commands{
             .disabled(!enabled || store.busy || store.resolutionOpen || store.pending != nil)
     }
     var body:some Commands{
-        CommandMenu("Dépôt"){
-            Button("Ouvrir Asternod"){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true)}
-            Button("Assistant de configuration…"){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true);store.showOnboarding=true}.disabled(store.busy || store.resolutionOpen)
+        let _ = interfaceLanguage
+
+        CommandMenu(L10n.text("Dépôt", "Repository")){
+            Button(L10n.text("Ouvrir Asternod", "Open Asternod")){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true)}
+            Button(L10n.text("Assistant de configuration…", "Setup assistant…")){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true);store.showOnboarding=true}.disabled(store.busy || store.resolutionOpen)
             Divider()
-            Button("Ajouter un dépôt…"){openWindow(id:"workspace");store.chooseFolder(scan:false)}.keyboardShortcut(shortcuts.binding(.addRepo).keyboardShortcut).disabled(store.busy)
-            Button("Cloner un dépôt…"){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true);store.showClone=true}.keyboardShortcut(shortcuts.binding(.cloneRepo).keyboardShortcut).disabled(store.busy)
-            Button("Initialiser un dépôt…"){openWindow(id:"workspace");store.chooseInitFolder()}.disabled(store.busy)
-            Button("Scanner un dossier…"){openWindow(id:"workspace");store.chooseFolder(scan:true)}.disabled(store.busy)
+            Button(L10n.text("Ajouter un dépôt…", "Add repository…")){openWindow(id:"workspace");store.chooseFolder(scan:false)}.keyboardShortcut(shortcuts.binding(.addRepo).keyboardShortcut).disabled(store.busy)
+            Button(L10n.text("Cloner un dépôt…", "Clone repository…")){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true);store.showClone=true}.keyboardShortcut(shortcuts.binding(.cloneRepo).keyboardShortcut).disabled(store.busy)
+            Button(L10n.text("Initialiser un dépôt…", "Initialize repository…")){openWindow(id:"workspace");store.chooseInitFolder()}.disabled(store.busy)
+            Button(L10n.text("Scanner un dossier…", "Scan folder…")){openWindow(id:"workspace");store.chooseFolder(scan:true)}.disabled(store.busy)
         }
         CommandMenu("Navigation"){
             navigationButton(.palette)
@@ -1400,17 +1411,17 @@ struct AsternodCommands:Commands{
             navigationButton(.interactiveRebase,enabled:store.snapshot.map{!$0.dirty && $0.operation.isEmpty && $0.conflicts==0 && !$0.head.isEmpty && $0.branch != "HEAD détachée"} ?? false)
         }
         CommandMenu("Git"){
-            Button("Actualiser l’état local"){store.refresh()}.keyboardShortcut(shortcuts.binding(.refresh).keyboardShortcut).disabled(store.loading || store.busy)
+            Button(L10n.text("Actualiser l’état local", "Refresh local state")){store.refresh()}.keyboardShortcut(shortcuts.binding(.refresh).keyboardShortcut).disabled(store.loading || store.busy)
             Divider()
             Button("Fetch"){store.fetch()}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
             Button("Pull (fast-forward)"){store.pull()}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
-            Button("Pull avec rebase"){store.pull(rebase:true)}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
+            Button(L10n.text("Pull avec rebase", "Pull with rebase")){store.pull(rebase:true)}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
             Button("Push"){store.push()}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
             Divider()
-            Button("Mettre de côté (stash)"){store.stash("")}.disabled(store.busy || store.resolutionOpen || store.snapshot?.dirty != true)
+            Button(L10n.text("Mettre de côté (stash)", "Stash changes")){store.stash("")}.disabled(store.busy || store.resolutionOpen || store.snapshot?.dirty != true)
         }
         CommandGroup(replacing:.appTermination){
-            Button("Quitter Asternod"){NSApp.terminate(nil)}.keyboardShortcut("q",modifiers:.command).disabled(store.busy)
+            Button(L10n.text("Quitter Asternod", "Quit Asternod")){NSApp.terminate(nil)}.keyboardShortcut("q",modifiers:.command).disabled(store.busy)
         }
     }
 }
@@ -1419,9 +1430,10 @@ struct AsternodCommands:Commands{
         NSColor.black.setStroke();NSColor.black.setFill();let points:[NSPoint]=[NSPoint(x:9.5,y:9),NSPoint(x:9.5,y:16),NSPoint(x:16,y:11.5),NSPoint(x:13.6,y:3),NSPoint(x:5.4,y:3),NSPoint(x:3,y:11.5)];let p=NSBezierPath();p.lineWidth=1.2;p.lineCapStyle = .round;for tip in points.dropFirst(){p.move(to:points[0]);p.line(to:tip)};p.stroke();for (i,tip) in points.enumerated(){let r:CGFloat=i==0 ? 1.65:1.35;NSBezierPath(ovalIn:NSRect(x:tip.x-r,y:tip.y-r,width:r*2,height:r*2)).fill()};return true};image.isTemplate=true;image.accessibilityDescription="Asternod";return image}()
     @StateObject private var store=Workspace()
     @AppStorage("arborMenuBarExtra") private var menuBarExtra=true
+    @AppStorage(L10n.storageKey) private var interfaceLanguage=InterfaceLanguage.french
     var body:some Scene{
-        Window("Asternod",id:"workspace"){WorkspaceView(store:store)}.defaultSize(width:1230,height:780).commands{AsternodCommands(store:store)}
-        Settings{AsternodSettings(store:store)}
-        MenuBarExtra(isInserted:$menuBarExtra){MenuPanel(store:store)}label:{Image(nsImage:Self.statusIcon)}.menuBarExtraStyle(.window)
+        Window("Asternod",id:"workspace"){WorkspaceView(store:store).environment(\.locale,interfaceLanguage.locale)}.defaultSize(width:1230,height:780).commands{AsternodCommands(store:store)}
+        Settings{AsternodSettings(store:store).environment(\.locale,interfaceLanguage.locale)}
+        MenuBarExtra(isInserted:$menuBarExtra){MenuPanel(store:store).environment(\.locale,interfaceLanguage.locale)}label:{Image(nsImage:Self.statusIcon)}.menuBarExtraStyle(.window)
     }
 }

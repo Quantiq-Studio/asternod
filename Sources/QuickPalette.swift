@@ -15,10 +15,10 @@ struct QuickPalette:View {
         VStack(spacing:0){
             HStack(spacing:12){
                 Image(systemName:"magnifyingglass").font(.title3).foregroundStyle(.secondary)
-                TextField("Trouver un dépôt, une branche ou une commande…",text:$query).textFieldStyle(.plain).font(.system(size:16)).focused($searchFocus).onSubmit{activateSelection()}
+                TextField(L10n.text("Trouver un dépôt, une branche ou une commande…", "Find a repository, branch or command…"),text:$query).textFieldStyle(.plain).font(.system(size:16)).focused($searchFocus).onSubmit{activateSelection()}
                     .onKeyPress(.upArrow){move(-1);return .handled}
                     .onKeyPress(.downArrow){move(1);return .handled}
-                Button("Échap"){dismiss()}.buttonStyle(.borderless).font(.caption).foregroundStyle(.secondary)
+                Button(L10n.text("Échap", "Esc")){dismiss()}.buttonStyle(.borderless).font(.caption).foregroundStyle(.secondary)
             }.padding(16)
             Divider()
             if matches.isEmpty{
@@ -36,7 +36,7 @@ struct QuickPalette:View {
                 }
             }
             Divider()
-            HStack{Text("↑ ↓  Sélectionner").font(.caption);Text("↵  Exécuter / ouvrir").font(.caption);Spacer();Text(paletteShortcut == "—" ? "Actions rapides":paletteShortcut+"  Actions rapides").font(.caption)}
+            HStack{Text(L10n.text("↑ ↓  Sélectionner", "↑ ↓  Select")).font(.caption);Text(L10n.text("↵  Exécuter / ouvrir", "↵  Run / open")).font(.caption);Spacer();Text(paletteShortcut == "—" ? L10n.text("Actions rapides", "Quick actions"):paletteShortcut+L10n.text("  Actions rapides", "  Quick actions")).font(.caption)}
                 .foregroundStyle(.secondary).padding(11)
         }.frame(width:580,height:440).tint(accent)
             .onAppear{selection=available.first?.id;searchFocus=true}

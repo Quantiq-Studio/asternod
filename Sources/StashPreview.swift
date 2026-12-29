@@ -8,16 +8,16 @@ enum StashScope:String,CaseIterable,Identifiable,Hashable,Sendable {
     var id:String{rawValue}
     var title:String{
         switch self{
-        case .staged:return "Indexés"
-        case .unstaged:return "Non indexés"
-        case .untracked:return "Non suivis"
+        case .staged:return L10n.text("Indexés", "Staged")
+        case .unstaged:return L10n.text("Non indexés", "Unstaged")
+        case .untracked:return L10n.text("Non suivis", "Untracked")
         }
     }
     var explanation:String{
         switch self{
-        case .staged:return "Écart entre le commit de base et l’index enregistré lors du stash."
-        case .unstaged:return "Écart entre cet index et les fichiers de travail enregistrés."
-        case .untracked:return "Fichiers sans suivi Git enregistrés séparément dans le stash (avec -u ou -a)."
+        case .staged:return L10n.text("Écart entre le commit de base et l’index enregistré lors du stash.", "Difference between base commit and index stored during stash.")
+        case .unstaged:return L10n.text("Écart entre cet index et les fichiers de travail enregistrés.", "Difference between this index and stored working files.")
+        case .untracked:return L10n.text("Fichiers sans suivi Git enregistrés séparément dans le stash (avec -u ou -a).", "Untracked files stored separately in the stash (with -u or -a).")
         }
     }
     var symbol:String{
@@ -78,18 +78,18 @@ enum GitStashPreview {
 
     static func load(_ repo:String,stash:GitStash)throws->StashPreviewResult{
         guard GitSafety.isOID(stash.oid),isSelector(stash.ref),GitSafety.stashMatches(repo,stash) else{
-            throw GitFailure(message:"La liste des stashes a changé depuis votre sélection. Actualisez-la et sélectionnez à nouveau le bon stash.")
+            throw GitFailure(message:L10n.text("La liste des stashes a changé depuis votre sélection. Actualisez-la et sélectionnez à nouveau le bon stash.", "The stash list changed since selection. Refresh and select the correct stash again."))
         }
         let parentIDs=try parents(repo,oid:stash.oid)
         guard parentIDs.count==2 || parentIDs.count==3 else{
-            throw GitFailure(message:"Ce commit ne possède pas la structure d’un stash Git.")
+            throw GitFailure(message:L10n.text("Ce commit ne possède pas la structure d’un stash Git.", "This commit does not have a Git stash structure."))
         }
         let base=parentIDs[0],index=parentIDs[1],worktree=stash.oid,untracked=parentIDs.count==3 ? parentIDs[2]:nil
         guard try parents(repo,oid:index)==[base] else{
-            throw GitFailure(message:"La structure de l’index enregistré dans ce stash n’est pas reconnue.")
+            throw GitFailure(message:L10n.text("La structure de l’index enregistré dans ce stash n’est pas reconnue.", "The index structure stored in this stash is not recognized."))
         }
         if let untracked,try !parents(repo,oid:untracked).isEmpty{
-            throw GitFailure(message:"La structure des fichiers non suivis de ce stash n’est pas reconnue.")
+            throw GitFailure(message:L10n.text("La structure des fichiers non suivis de ce stash n’est pas reconnue.", "The untracked file structure in this stash is not recognized."))
         }
         var sections=[
             try section(repo,scope:.staged,base:base,target:index),
@@ -97,7 +97,7 @@ enum GitStashPreview {
         ]
         if let untracked{sections.append(try section(repo,scope:.untracked,base:nil,target:untracked))}
         guard GitSafety.stashMatches(repo,stash) else{
-            throw GitFailure(message:"La liste des stashes a changé pendant la lecture. Actualisez-la et rouvrez cet aperçu.")
+            throw GitFailure(message:L10n.text("La liste des stashes a changé pendant la lecture. Actualisez-la et rouvrez cet aperçu.", "The stash list changed while reading. Refresh and reopen this preview."))
         }
         return StashPreviewResult(repo:repo,stash:stash,base:base,index:index,worktree:worktree,untracked:untracked,sections:sections)
     }
@@ -112,7 +112,7 @@ enum GitStashPreview {
         let out=try Git.checked(repo,["rev-list","--parents","-n","1",oid,"--"],read:true)
         let fields=out.split(whereSeparator:{$0.isWhitespace}).map(String.init)
         guard fields.first==oid,fields.allSatisfy(GitSafety.isOID) else{
-            throw GitFailure(message:"Impossible de lire la structure du commit enregistré.")
+            throw GitFailure(message:L10n.text("Impossible de lire la structure du commit enregistré.", "Could not read stored commit structure."))
         }
         return Array(fields.dropFirst())
     }
@@ -136,25 +136,25 @@ enum GitStashPreview {
         let size=Git.read(repo,["cat-file","-s",revision+":"+path])
         // A path is legitimately absent at one endpoint for additions/deletions.
         if !size.ok{return 0}
-        guard let bytes=Int(size.trimmed),bytes>=0 else{throw GitFailure(message:"Impossible de déterminer la taille du fichier enregistré.")}
+        guard let bytes=Int(size.trimmed),bytes>=0 else{throw GitFailure(message:L10n.text("Impossible de déterminer la taille du fichier enregistré.", "Could not determine stored file size."))}
         return bytes
     }
 
     static func patch(_ preview:StashPreviewResult,file:StashPreviewFile)throws->StashPatch{
         guard let section=preview.sections.first(where:{$0.scope==file.scope}),section.files.contains(file) else{
-            throw GitFailure(message:"Ce fichier n’appartient pas à cet aperçu de stash.")
+            throw GitFailure(message:L10n.text("Ce fichier n’appartient pas à cet aperçu de stash.", "This file does not belong to this stash preview."))
         }
         let f=file.file
         // Without --binary Git prints metadata rather than raw binary.
         if !f.binary {
             let additions=f.additions ?? 0,deletions=f.deletions ?? 0
             if additions>lineLimit || deletions>lineLimit || additions+deletions>lineLimit {
-                return StashPatch(text:"",unavailableReason:"Diff très volumineux : plus de \(lineLimit.formatted()) lignes modifiées. L’aperçu détaillé est omis pour rester réactif.")
+                return StashPatch(text:"",unavailableReason:L10n.text("Diff très volumineux : plus de \(lineLimit.formatted()) lignes modifiées. L’aperçu détaillé est omis pour rester réactif.", "Very large diff: over \(lineLimit.formatted()) changed lines. Detailed preview omitted for responsiveness."))
             }
             let left=try section.base.map{try blobSize(preview.repo,revision:$0,path:f.oldPath ?? f.path)} ?? 0
             let right=try blobSize(preview.repo,revision:section.target,path:f.path)
             if left>blobLimit || right>blobLimit {
-                return StashPatch(text:"",unavailableReason:"Fichier volumineux (plus de 4 Mio). L’aperçu détaillé est omis ; les statistiques Git restent disponibles.")
+                return StashPatch(text:"",unavailableReason:L10n.text("Fichier volumineux (plus de 4 Mio). L’aperçu détaillé est omis ; les statistiques Git restent disponibles.", "Large file (over 4 MiB). Detailed preview omitted; Git statistics remain available."))
             }
         }
         let paths=[f.path]+(f.oldPath.map{[$0]} ?? [])
