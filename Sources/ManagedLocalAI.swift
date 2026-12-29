@@ -263,8 +263,28 @@ struct LocalCompletionConfiguration: Sendable {
     static func requiresConventional(input: String, directive: String) -> Bool {
         directive.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && input.components(separatedBy: "\n").prefix(2).contains("Format Conventional Commits (type(scope): sujet).")
     }
-    static func arguments(model: URL, prompt: URL, conventional: Bool = false, seed: Int? = nil) -> [String] {
-        ["-m", model.path, "--file", prompt.path, "--no-conversation", "--no-display-prompt", "--offline", "--no-escape", "--color", "off", "--ctx-size", "32768", "--no-context-shift", "--n-predict", "512", "--temp", "0.1", "--json-schema", conventional ? conventionalSchema : schema] + (seed.map { ["--seed", String($0)] } ?? [])
+    // Qwen byte-level tokenizer cannot produce more ordinary tokens than UTF-8
+    // bytes. Reserve generation capacity plus a margin for special tokens, then
+    // round up to a supported power of two. This avoids reserving a 32K KV cache
+    // for a normal 1–2KB diff or translation, without truncating the input.
+    static let outputTokenLimit = 512
+    static let maximumContext = 32768
+    static func contextCapacity(prompt: String) throws -> Int {
+        let needed = prompt.utf8.count + outputTokenLimit + 256
+        guard needed <= maximumContext else { throw ManagedLocalError(message: "Aperçu trop long pour le modèle local. Réduisez le diff.") }
+        return [2048, 4096, 8192, 16384, maximumContext].first(where: { $0 >= needed }) ?? maximumContext
+    }
+    static func threadBudget(processorCount: Int = ProcessInfo.processInfo.activeProcessorCount) -> Int {
+        #if arch(arm64)
+        // Metal performs the heavy work; leave at least half the CPU available.
+        return max(1, min(4, processorCount / 2))
+        #else
+        // On CPU-only Intel Macs keep one core free and cap excessive parallelism.
+        return max(1, min(8, processorCount - 1))
+        #endif
+    }
+    static func arguments(model: URL, prompt: URL, conventional: Bool = false, seed: Int? = nil, context: Int = 4096, threads: Int = threadBudget()) -> [String] {
+        ["-m", model.path, "--file", prompt.path, "--no-conversation", "--no-display-prompt", "--offline", "--no-escape", "--color", "off", "--ctx-size", String(context), "--threads", String(threads), "--threads-batch", String(threads), "--no-context-shift", "--n-predict", String(outputTokenLimit), "--temp", "0.1", "--json-schema", conventional ? conventionalSchema : schema] + (seed.map { ["--seed", String($0)] } ?? [])
     }
     static func parse(output: Data) throws -> CommitMessage {
         // llama-completion 1.2 prints a literal end-of-text marker on stdout;
@@ -293,6 +313,7 @@ struct LocalCompletionConfiguration: Sendable {
     // No shell, no remote model flag, no HTTP server, no user environment or Git
     // working directory. Prompt stays in a private temporary file, not argv/logs.
     static func run(engine: URL, model: URL, prompt: String, timeout: TimeInterval = 180, conventional: Bool = false, seed: Int? = nil, cancelled: () -> Bool = { false }) throws -> CommitMessage {
+        let context = try contextCapacity(prompt: prompt)
         let fm = FileManager.default
         let directory = fm.temporaryDirectory.appendingPathComponent("asternod-inference-" + UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -305,7 +326,7 @@ struct LocalCompletionConfiguration: Sendable {
         let handle = try FileHandle(forWritingTo: stdout)
         defer { try? handle.close() }
         let process = Process()
-        process.executableURL = engine; process.arguments = arguments(model: model, prompt: promptFile, conventional: conventional, seed: seed)
+        process.executableURL = engine; process.arguments = arguments(model: model, prompt: promptFile, conventional: conventional, seed: seed, context: context)
         process.currentDirectoryURL = directory
         process.environment = ["PATH": "/usr/bin:/bin", "HOME": directory.path, "TMPDIR": directory.path, "LANG": "en_US.UTF-8"]
         process.standardOutput = handle; process.standardError = FileHandle.nullDevice; process.standardInput = FileHandle.nullDevice

@@ -51,6 +51,13 @@ import CryptoKit
         try check(!LocalCompletionConfiguration.translationPreservesFacts(original: source, translated: CommitMessage(title: "fix(cache): gérer l’expiration", body: "Retourner `nil` après 6 secondes.")), "translation rejects numeric mutation")
         try check(!LocalCompletionConfiguration.translationPreservesFacts(original: source, translated: CommitMessage(title: "fix(cache): handle expiry", body: "Retourner `nil` après 5 secondes.")), "translation rejects untranslated English title")
         try check(LocalCompletionConfiguration.outputLanguage(input: "Langue par défaut : Français", directive: "Write in English") == .english && LocalCompletionConfiguration.outputLanguage(input: "Langue par défaut : English", directive: "Rédige en français") == .french, "explicit custom language overrides defaults")
+        let tinyContext = try LocalCompletionConfiguration.contextCapacity(prompt: String(repeating: "a", count: 1000))
+        let mediumContext = try LocalCompletionConfiguration.contextCapacity(prompt: String(repeating: "a", count: 3000))
+        let unicodeContext = try LocalCompletionConfiguration.contextCapacity(prompt: String(repeating: "😀", count: 6000))
+        try check(tinyContext == 2048 && mediumContext == 4096 && unicodeContext == 32768, "dynamic context budgets UTF-8 bytes plus output margin without truncation")
+        try rejects("context over maximum rejected before spawning engine") { _ = try LocalCompletionConfiguration.contextCapacity(prompt: String(repeating: "a", count: 32768)) }
+        let tuned = LocalCompletionConfiguration.arguments(model: modelURL, prompt: promptURL, context: 2048, threads: 2)
+        try check(tuned.contains("--ctx-size") && tuned.contains("2048") && tuned.contains("--threads") && tuned.contains("--threads-batch") && LocalCompletionConfiguration.threadBudget(processorCount: 1) == 1, "bounded context and CPU thread budget")
         let fixture = Data(#"{"title":"fix: staged code","body":"Description\n\nSecond paragraph."}"#.utf8)
         let result = try LocalCompletionConfiguration.parse(output: fixture)
         try check(result == CommitMessage(title: "fix: staged code", body: "Description\n\nSecond paragraph."), "fixture JSON title and body extraction")
