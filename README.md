@@ -8,7 +8,16 @@ Free and open-source Git client by **Quantiq Studio**. Native SwiftUI, local-fir
 
 ## Installation
 
-Signed and notarized binaries and their SHA-256 checksums will be published on [GitHub Releases](https://github.com/Quantiq-Studio/asternod/releases). Homebrew installation will be enabled once such a release is available. Until then, build locally from source.
+### Homebrew (build from source)
+
+```sh
+brew tap quantiq-studio/asternod
+brew trust --formula quantiq-studio/asternod/asternod-source
+brew install --formula quantiq-studio/asternod/asternod-source
+asternod
+```
+
+This builds locally using Xcode, verifies the source archive checksum and opens the installed native app. The first compilation takes a little time. Upgrade with `brew upgrade --formula quantiq-studio/asternod/asternod-source`. No Mac App Store account is needed. A precompiled, Developer ID-signed and notarized cask will follow after the company certificate is available. See the [official tap](https://github.com/Quantiq-Studio/homebrew-asternod).
 
 ## Build from source
 
