@@ -19,6 +19,13 @@ struct ReviewResult:Sendable {
     var added:Int{files.compactMap(\.additions).reduce(0,+)}
     var deleted:Int{files.compactMap(\.deletions).reduce(0,+)}
 }
+/// Metadata of the immutable last commit of the inspected ref.
+struct BranchTip:Equatable,Sendable {
+    let hash:String
+    let committedAt:Date
+    let subject:String
+    let author:String
+}
 enum GitReview {
     static func parseNames(_ raw:String)->[ReviewFile] {
         let f=raw.split(separator:"\0",omittingEmptySubsequences:true).map(String.init)
@@ -59,10 +66,20 @@ enum GitReview {
         let body=try Git.checked(repo,["show","-s","--format=%b",full,"--"],read:true).trimmingCharacters(in:.whitespacesAndNewlines)
         return ReviewResult(files:combine(names,stats),base:parent.ok ? parent.trimmed:nil,target:full,messageBody:body)
     }
-    static func branch(_ repo:String, _ branch:GitBranch)throws->ReviewResult {
+    static func branchTip(_ repo:String,_ branch:GitBranch)throws->BranchTip {
         let ref=(branch.remote ? "refs/remotes/":"refs/heads/")+branch.name
+        let raw=try Git.checked(repo,["show","-s","--format=%H%x1f%ct%x1f%s%x1f%an",ref+"^{commit}","--"],read:true)
+        let fields=raw.trimmingCharacters(in:.newlines).split(separator:"\u{1F}",maxSplits:3,omittingEmptySubsequences:false).map(String.init)
+        guard fields.count==4,(fields[0].count==40 || fields[0].count==64),fields[0].allSatisfy(\.isHexDigit),let timestamp=Double(fields[1]) else{
+            throw GitFailure(message:L10n.text("Date du dernier commit indisponible.", "Last commit date unavailable."))
+        }
+        return BranchTip(hash:fields[0],committedAt:Date(timeIntervalSince1970:timestamp),subject:fields[2],author:fields[3])
+    }
+    static func branch(_ repo:String, _ branch:GitBranch,tip:BranchTip?=nil)throws->ReviewResult {
+        let resolved:BranchTip
+        if let tip{resolved=tip}else{resolved=try branchTip(repo,branch)}
+        let target=resolved.hash
         let head=try Git.checked(repo,["rev-parse","--verify","HEAD^{commit}"],read:true).trimmingCharacters(in:.whitespacesAndNewlines)
-        let target=try Git.checked(repo,["rev-parse","--verify",ref+"^{commit}"],read:true).trimmingCharacters(in:.whitespacesAndNewlines)
         let common=["diff","--no-ext-diff","--no-textconv","--color=never","--find-renames"]
         let names=try Git.checked(repo,common+["--name-status","-z",head,target,"--"],read:true)
         let stats=try Git.checked(repo,common+["--numstat","-z",head,target,"--"],read:true)

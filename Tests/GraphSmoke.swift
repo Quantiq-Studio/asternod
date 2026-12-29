@@ -29,6 +29,19 @@ import Foundation
     let limited=try GitGraph.load(repo,all:true,limit:2)
     try check(limited.rows.count==2 && limited.hasMore,"pagination detects further commits")
     try check(!all.hasMore && all.rows.last!.after.isEmpty,"full graph terminates")
+    let oldTip=all.rows.last!.id
+    let deep=try GitGraph.focus(repo,target:oldTip,all:true,currentLimit:2,pageSize:2)
+    try check(deep.scopedTip==nil && deep.graph.rows.contains{$0.id==oldTip} && deep.limit>=5,"jump expands global graph beyond first page")
+    let sideTip=all.rows.first{$0.commit.subject=="side only"}!.id
+    let excluded=try GitGraph.focus(repo,target:sideTip,all:false,currentLimit:2,pageSize:2)
+    try check(excluded.scopedTip==sideTip && excluded.graph.rows.first?.id==sideTip,"active-branch scope falls back to selected ancestry")
+    let beyond=try GitGraph.focus(repo,target:oldTip,all:true,currentLimit:1,pageSize:2,maxHistory:1)
+    try check(beyond.scopedTip==oldTip && beyond.graph.rows.first?.id==oldTip,"bounded graph falls back for older tip without unbounded history")
+    try g(["update-ref","refs/remotes/origin/old",oldTip])
+    let remote=try GitReview.branchTip(repo,GitBranch(name:"origin/old",remote:true))
+    try check(remote.hash==oldTip,"remote ref tip uses full remote namespace")
+    let retained=try GitGraph.load(repo,all:true,limit:2,scopedTip:sideTip)
+    try check(retained.rows.first?.id==sideTip && retained.rows.allSatisfy{$0.id != active.rows.first?.id},"focused pagination stays anchored to the pinned tip")
     let st=try GitSnapshot.load(repo);try check(st.branch=="main" && !st.dirty,"graph did not mutate repository")
     print("ALL GRAPH TESTS PASSED")
  }

@@ -1,3 +1,7 @@
+# Asternod 0.9.14 — branch navigation and last commit
+
+- The branch inspector shows the selected local or remote ref’s actual last commit date, author, short SHA and subject as soon as the tip is resolved. Clicking a branch centers the graph on that exact commit, extending the bounded history if necessary or showing its focused ancestry if outside the current scope. No checkout or modification to the repository; return to the regular graph explicitly.
+
 # Asternod 0.9.13 — selectable historical diffs
 
 - Click to toggle multiple individual lines, Shift-click a range, or Command-click non-adjacent lines in unified and side-by-side file diffs. The selection toolbar and contextual menus copy code without markers, excerpts with diff markers, additions, deletions or the displayed diff. Historical review stays read-only; partial staging remains a separate working-tree action. French and English labels.

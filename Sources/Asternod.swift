@@ -763,6 +763,7 @@ struct WorkspaceView:View {
     @State private var commitError=""
     @State private var selectedBranch:GitBranch?
     @State private var branchReview:ReviewResult?
+    @State private var branchTip:BranchTip?
     @State private var branchFile:ReviewFile?
     @State private var branchPreview=""
     @State private var branchError=""
@@ -783,6 +784,8 @@ struct WorkspaceView:View {
     @State private var graphToken=UUID()
     @AppStorage("graphAllBranches") private var graphAll=true
     @State private var graphLimit=250
+    @State private var graphScopedTip:String?
+    @State private var graphScopeName:String?
     @State private var graphSearch=""
     @State private var graphCursor = -1
     @State private var graphTarget:String?
@@ -881,11 +884,11 @@ struct WorkspaceView:View {
         .onReceive(NotificationCenter.default.publisher(for:NSWindow.didDeminiaturizeNotification)){_ in refreshVisibleWorkspace()}
          .onChange(of:focusDiff){_,new in if new{previousVisibility=visibility;visibility = .detailOnly}else{visibility=previousVisibility}}
         .onChange(of:tab){_,_ in if focusDiff{focusDiff=false};reviewFilter=nil}
-        .onChange(of:store.selected){old,new in if let old{commitDrafts[old]=(commitText,commitBody)}; if conflictRequest != nil{closeConflict()};repoPicker=false;showDiff=false;reviewFilter=nil;graphToken=UUID();graphResult=nil;graphLoading=false;graphError="";graphLimit=pageSize;graphSearch="";graphCursor = -1;graphTarget=nil;focusDiff=false;file=nil;diff="";preparedPartial=nil;lastDiffKey="";commitText=new.flatMap{commitDrafts[$0]?.title} ?? "";commitBody=new.flatMap{commitDrafts[$0]?.body} ?? "";workingFilter="";selectedCommit=nil;selectedHistory=nil;commitReview=nil;selectedCommitFile=nil;commitPreview="";commitError="";selectedBranch=nil;branchReview=nil;branchFile=nil;branchPreview="";branchError="";tab = .changes}
+        .onChange(of:store.selected){old,new in if let old{commitDrafts[old]=(commitText,commitBody)}; if conflictRequest != nil{closeConflict()};repoPicker=false;showDiff=false;reviewFilter=nil;graphToken=UUID();graphResult=nil;graphLoading=false;graphError="";graphLimit=pageSize;graphScopedTip=nil;graphScopeName=nil;graphSearch="";graphCursor = -1;graphTarget=nil;focusDiff=false;file=nil;diff="";preparedPartial=nil;lastDiffKey="";commitText=new.flatMap{commitDrafts[$0]?.title} ?? "";commitBody=new.flatMap{commitDrafts[$0]?.body} ?? "";workingFilter="";selectedCommit=nil;selectedHistory=nil;commitReview=nil;selectedCommitFile=nil;commitPreview="";commitError="";selectedBranch=nil;branchTip=nil;branchReview=nil;branchFile=nil;branchPreview="";branchError="";tab = .changes}
         .onChange(of:store.refreshed){_,_ in if let f=file {if let updated=store.snapshot?.files.first(where:{$0.path==f.path}){if !f.staged && updated.staged && !updated.unstaged{diffStaged=true};if f.staged && !updated.staged && updated.unstaged{diffStaged=false};file=updated;if tab == .changes && showDiff{loadDiff(updated)}}else{file=nil;diff="";preparedPartial=nil;if tab == .changes{focusDiff=false;showDiff=false}}}}
         .onChange(of:store.completedCommitID){_,new in if new != nil{commitText="";commitBody="";if let repo=store.selected{commitDrafts.removeValue(forKey:repo)}}}
-        .onChange(of:store.snapshot?.graphRevision){_,new in if graphResult != nil || graphLoading{reloadGraph()};if new != nil,tab == .branches,let choice=selectedBranch{inspectBranch(choice)}}
-        .onChange(of:graphAll){_,_ in graphLimit=pageSize;reloadGraph()}
+        .onChange(of:store.snapshot?.graphRevision){_,new in if new != nil,tab == .branches,let choice=selectedBranch{inspectBranch(choice,focusGraph:false,refreshGraph:true)}else if graphResult != nil || graphLoading{reloadGraph()}}
+        .onChange(of:graphAll){_,_ in graphScopedTip=nil;graphScopeName=nil;graphLimit=pageSize;reloadGraph()}
         .onChange(of:rawPageSize){_,_ in graphLimit=pageSize;reloadGraph()}
         .onChange(of:graphSearch){_,_ in graphCursor = -1}
     }
@@ -1061,9 +1064,10 @@ struct WorkspaceView:View {
         VStack(alignment:.leading,spacing:0){
             if let b=selectedBranch{
                 VStack(alignment:.leading,spacing:8){
-                    HStack{Label(b.remote ? "Branche distante":"Branche locale",systemImage:b.remote ? "cloud":"arrow.triangle.branch").font(.caption.weight(.medium)).foregroundStyle(accent);Spacer();if b.name==snap.branch && !b.remote{Badge(title:"ACTIVE",color:successColor)}}
+                    HStack{Label(b.remote ? L10n.text("Branche distante", "Remote branch"):L10n.text("Branche locale", "Local branch"),systemImage:b.remote ? "cloud":"arrow.triangle.branch").font(.caption.weight(.medium)).foregroundStyle(accent);Spacer();if b.name==snap.branch && !b.remote{Badge(title:"ACTIVE",color:successColor)}}
                     Text(b.name).font(.system(size:14,weight:.semibold,design:.monospaced)).lineLimit(2).help(b.name)
                     Text(L10n.text("Comparaison depuis HEAD · \(snap.branch)", "Comparison from HEAD · \(snap.branch)")).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    if let tip=branchTip{branchTipDetails(tip)}
                     if let review=branchReview{HStack(spacing:6){Badge(title:"+\(review.ahead) commits",color:successColor);Badge(title:"−\(review.behind) commits",color:accent)}}
                     if b.remote || b.name != snap.branch{
                         HStack(spacing:7){Button(L10n.text("Basculer", "Switch")){store.switchBranch(b)}.buttonStyle(.borderedProminent).disabled(store.busy);Menu("Actions"){Button(L10n.text("Comparer deux références…", "Compare two references…")){openReferenceComparison(right:qualifiedRef(b))};Button(L10n.text("Rebase sur cette branche", "Rebase onto this branch")){store.rebase(b.name)};Button(L10n.text("Rebase interactif…", "Interactive rebase…")){openInteractiveRebase(base:qualifiedRef(b))}.disabled(!mayPlanRebase);Button(L10n.text("Fusionner cette branche", "Merge this branch")){store.merge(b.name)}}.disabled(store.busy)}
@@ -1075,6 +1079,23 @@ struct WorkspaceView:View {
                 else{ProgressView(L10n.text("Lecture de la branche…", "Reading branch…")).frame(maxWidth:.infinity,maxHeight:.infinity)}
             }else{ContentUnavailableView(L10n.text("Inspecter une branche", "Inspect a branch"),systemImage:"arrow.triangle.branch",description:Text(L10n.text("Sélectionnez une branche à gauche.", "Select a branch on the left."))).frame(maxWidth:.infinity,maxHeight:.infinity)}
         }
+    }
+    private func branchTipDetails(_ tip:BranchTip)->some View {
+        let formatter=DateFormatter()
+        formatter.locale=L10n.locale;formatter.dateStyle = .medium;formatter.timeStyle = .short
+        let date=formatter.string(from:tip.committedAt)
+        return VStack(alignment:.leading,spacing:4){
+            HStack(spacing:5){Image(systemName:"clock").foregroundStyle(accent);Text(L10n.text("Dernier commit", "Last commit")).font(.caption.weight(.medium));Spacer(minLength:2)}
+            Text(date).font(.caption.monospacedDigit()).foregroundStyle(.primary)
+            Text(tip.subject).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+            HStack(spacing:5){
+                Text(tip.author).lineLimit(1);Text("·");Text(String(tip.hash.prefix(8))).font(.caption2.monospaced());Spacer(minLength:2)
+                Button{if let repo=store.selected,let branch=selectedBranch{focusBranchInGraph(tip,branch:branch,repo:repo)}}label:{Image(systemName:"location").foregroundStyle(accent)}
+                    .buttonStyle(.borderless).help(L10n.text("Centrer le graphe sur ce commit", "Center graph on this commit"))
+                    .accessibilityLabel(L10n.text("Centrer le graphe sur ce commit", "Center graph on this commit"))
+            }.font(.caption2).foregroundStyle(.secondary)
+        }.padding(9).frame(maxWidth:.infinity,alignment:.leading).background(Color.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:7))
+            .help(L10n.text("Date d’enregistrement du dernier commit (heure locale). Git ne conserve pas systématiquement la date de création d’une branche.", "Last commit's committer date (local time). Git does not reliably retain branch creation dates."))
     }
     func reviewSidebar(_ review:ReviewResult,selected:ReviewFile?,onSelect:@escaping(ReviewFile)->Void)->some View{
         let kinds=ChangeKind.allCases.filter{k in review.files.contains{$0.kind==k}}
@@ -1259,7 +1280,7 @@ struct WorkspaceView:View {
     }
     private func jumpToHead(){
         guard let head=store.snapshot?.head,!head.isEmpty else{return}
-        if let row=graphResult?.rows.first(where:{$0.id==head}){jumpGraph(to:row.id);inspectCommit(HistoryLine(row.commit,index:0))}
+        if let row=graphResult?.rows.first(where:{$0.id==head}){jumpGraph(to:row.id);inspectCommit(HistoryLine(row.commit,index:0))}else{resetGraphScope(jumpToHead:true)}
     }
     private func statusLabel(_ s:GitSnapshot)->some View {
         let state=RemoteState(s)
@@ -1394,13 +1415,65 @@ struct WorkspaceView:View {
         }.value
         if selectionToken==token,store.selected==repo,diff != prepared.0 {diff=prepared.0;preparedPartial=prepared.1}}
     }
-    func inspectBranch(_ branch:GitBranch){
-        guard let repo=store.selected else{return};tab = .branches;showDiff=false;reviewFilter=nil;selectedBranch=branch;branchReview=nil;branchError="";branchFile=nil;branchPreview="";let token=UUID();branchToken=token
-        Task{let result=await Task.detached(priority:.utility){Result{try GitReview.branch(repo,branch)}}.value
-            guard branchToken==token,store.selected==repo else{return}
-            switch result{case .success(let review):branchReview=review;if graphResult?.rows.contains(where:{$0.id==review.target}) == true{jumpGraph(to:review.target)};if let first=ChangeKind.allCases.compactMap({k in review.files.first(where:{$0.kind==k})}).first{if autoOpenReview && tab == .branches && selectedBranch==branch{showDiff=true;inspectBranchFile(first)}else{branchFile=first}}
-            case .failure(let e):branchError=e.localizedDescription}
+    func inspectBranch(_ branch:GitBranch,focusGraph:Bool=true,refreshGraph:Bool=false){
+        guard let repo=store.selected else{return}
+        tab = .branches;showDiff=false;reviewFilter=nil;selectedBranch=branch;branchTip=nil;branchReview=nil;branchError="";branchFile=nil;branchPreview=""
+        let token=UUID();branchToken=token
+        Task{
+            let tipResult=await Task.detached(priority:.utility){Result{try GitReview.branchTip(repo,branch)}}.value
+            guard branchToken==token,store.selected==repo,tab == .branches,selectedBranch==branch else{return}
+            switch tipResult{
+            case .failure(let e):branchError=e.localizedDescription
+            case .success(let tip):
+                branchTip=tip
+                // The lightweight tip is available before a potentially huge file comparison.
+                if focusGraph{focusBranchInGraph(tip,branch:branch,repo:repo)}
+                else if refreshGraph{
+                    if graphScopedTip != nil{graphScopedTip=tip.hash;graphScopeName=branch.name}
+                    reloadGraph()
+                }
+                let result=await Task.detached(priority:.utility){Result{try GitReview.branch(repo,branch,tip:tip)}}.value
+                guard branchToken==token,store.selected==repo,tab == .branches,selectedBranch==branch else{return}
+                switch result{
+                case .success(let review):
+                    branchReview=review
+                    if let first=ChangeKind.allCases.compactMap({k in review.files.first(where:{$0.kind==k})}).first{
+                        if autoOpenReview{showDiff=true;inspectBranchFile(first)}else{branchFile=first}
+                    }
+                case .failure(let e):branchError=e.localizedDescription
+                }
+            }
         }
+    }
+    private func focusBranchInGraph(_ tip:BranchTip,branch:GitBranch,repo:String){
+        guard store.selected==repo,tab == .branches,selectedBranch==branch else{return}
+        focusDiff=false
+        if let rows=graphResult?.rows,rows.contains(where:{$0.id==tip.hash}),
+           graphScopedTip==nil || graphScopedTip==tip.hash, !graphLoading{
+            jumpGraph(to:tip.hash);return
+        }
+        let token=UUID();graphToken=token;graphLoading=true;graphError=""
+        let all=graphAll,limit=graphLimit,page=pageSize
+        Task{
+            let result=await Task.detached(priority:.utility){Result{try GitGraph.focus(repo,target:tip.hash,all:all,currentLimit:limit,pageSize:page)}}.value
+            guard graphToken==token,store.selected==repo else{return}
+            graphLoading=false
+            guard tab == .branches,selectedBranch==branch,branchTip?.hash==tip.hash else{return}
+            switch result{
+            case .success(let focused):
+                graphScopedTip=focused.scopedTip;graphScopeName=focused.scopedTip == nil ? nil:branch.name
+                graphLimit=focused.limit;graphResult=focused.graph
+                Task{@MainActor in
+                    await Task.yield()
+                    if graphToken==token,store.selected==repo,tab == .branches,selectedBranch==branch{jumpGraph(to:tip.hash)}
+                }
+            case .failure(let e):graphError=e.localizedDescription
+            }
+        }
+    }
+    private func resetGraphScope(jumpToHead:Bool=false){
+        graphScopedTip=nil;graphScopeName=nil;graphLimit=pageSize
+        reloadGraph(jumpToHead:jumpToHead)
     }
     func inspectBranchFile(_ file:ReviewFile){
         guard let repo=store.selected,let review=branchReview else{return};branchFile=file;branchPreview=L10n.text("Chargement…", "Loading…");let token=UUID();branchToken=token
@@ -1429,16 +1502,21 @@ struct WorkspaceView:View {
         graphCursor=graphCursor<0 ? (delta<0 ? matches.count-1:0) : (graphCursor+delta+matches.count)%matches.count
         let row=matches[graphCursor];jumpGraph(to:row.id);inspectCommit(HistoryLine(row.commit,index:graphCursor))
     }
-    func reloadGraph(){
+    func reloadGraph(jumpToHead:Bool=false){
         guard let repo=store.selected else{return}
         let token=UUID();graphToken=token;graphLoading=true;graphError=""
-        let all=graphAll,limit=graphLimit
-        Task{let result=await Task.detached(priority:.utility){Result{try GitGraph.load(repo,all:all,limit:limit)}}.value
+        let all=graphAll,limit=graphLimit,scopedTip=graphScopedTip
+        Task{let result=await Task.detached(priority:.utility){Result{try GitGraph.load(repo,all:all,limit:limit,scopedTip:scopedTip)}}.value
             guard graphToken==token,store.selected==repo else{return}
             graphLoading=false
             switch result{
             case .success(let graph):
                 graphResult=graph
+                if jumpToHead,let head=store.snapshot?.head,let row=graph.rows.first(where:{$0.id==head}){
+                    inspectCommit(HistoryLine(row.commit,index:0))
+                    Task{@MainActor in await Task.yield();if graphToken==token{jumpGraph(to:head)}}
+                    return
+                }
                 if let existing=selectedCommit,let row=graph.rows.first(where:{$0.id==existing}){selectedHistory=HistoryLine(row.commit,index:0)}
                 else if tab == .history,let row=graph.rows.first{inspectCommit(HistoryLine(row.commit,index:0))}
                 else{selectedHistory=nil;selectedCommit=nil;commitReview=nil}
@@ -1454,7 +1532,7 @@ struct WorkspaceView:View {
             .font(.system(size:10,weight:.medium,design:.monospaced)).foregroundStyle(color).lineLimit(1).padding(.horizontal,6).padding(.vertical,3).background(color.opacity(0.12),in:RoundedRectangle(cornerRadius:5)).help(ref)
     }
     func graphCommitRow(_ row:GraphRow,width:CGFloat,step:CGFloat,matched:Bool,wide:Bool)->some View {
-        let line=HistoryLine(row.commit,index:0),selected=tab == .history && selectedCommit==row.id || tab == .branches && branchReview?.target==row.id
+        let line=HistoryLine(row.commit,index:0),selected=tab == .history && selectedCommit==row.id || tab == .branches && branchTip?.hash==row.id
         return Button{inspectCommit(line)}label:{
             HStack(spacing:10){
                 TopologyGraph(row:row,width:width,step:step,rowHeight:graphRowHeight)
@@ -1493,6 +1571,14 @@ struct WorkspaceView:View {
                     Menu{Picker(L10n.text("Espacement des voies", "Lane spacing"),selection:$graphLaneScale){Text("Compact").tag(0.75);Text("Normal").tag(1.0);Text(L10n.text("Large", "Wide")).tag(1.35)}}label:{Image(systemName:"slider.horizontal.3")}.menuStyle(.borderlessButton).frame(width:30).help(L10n.text("Espacement du graphe", "Graph spacing"))
                     Button{reloadGraph()}label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.borderless).help(L10n.text("Actualiser le graphe", "Refresh graph"))
                 }.padding(.horizontal,13).padding(.vertical,9)
+                if let name=graphScopeName{
+                    HStack(spacing:6){
+                        Image(systemName:"location.fill").foregroundStyle(accent)
+                        Text(L10n.text("Historique ciblé : ", "Focused history: ")+name).lineLimit(1).font(.caption2.monospaced()).help(name)
+                        Spacer(minLength:4)
+                        Button(L10n.text("Revenir au graphe", "Return to graph")){resetGraphScope()}.buttonStyle(.borderless).font(.caption2)
+                    }.padding(.horizontal,12).padding(.bottom,5)
+                }
                 HStack(spacing:8){
                     Button{graphSearchFocus=true}label:{Image(systemName:"magnifyingglass").foregroundStyle(.secondary)}.buttonStyle(.plain).help(L10n.text("Rechercher un commit · ", "Search commits · ")+shortcuts.binding(.graphSearch).label)
                     TextField(L10n.text("Rechercher un commit, une branche, un SHA…", "Search commit, branch or SHA…"),text:$graphSearch).textFieldStyle(.plain).focused($graphSearchFocus).onSubmit{selectGraphMatch(0)}
@@ -1509,7 +1595,7 @@ struct WorkspaceView:View {
                         ForEach(rows){row in graphCommitRow(row,width:graphWidth,step:step,matched:matches.contains(row.id),wide:wide).id(row.id)}
                         if graphResult?.hasMore==true{HStack{Spacer();Button(graphLoading ? L10n.text("Chargement…", "Loading…"):graphLimit>=5000 ? L10n.text("Limite de 5 000 commits", "5,000 commit limit"):L10n.text("Afficher \(pageSize) commits de plus", "Show \(pageSize) more commits")){graphLimit=AsternodPreferences.nextPage(graphLimit,page:pageSize);reloadGraph()}.buttonStyle(.bordered).disabled(graphLoading || graphLimit>=5000);Spacer()}.padding(12)}
                     }
-                }.onChange(of:graphJump){_,_ in if let target=graphTarget{withAnimation(.easeInOut(duration:0.2)){proxy.scrollTo(target,anchor:target=="working-tree" ? .top:.center)}}}}}
+                }.onChange(of:graphJump){_,_ in if let target=graphTarget{withAnimation(.easeInOut(duration:0.2)){proxy.scrollTo(target,anchor:target=="working-tree" ? .top:.center)}}}.onAppear{if let target=graphTarget{proxy.scrollTo(target,anchor:target=="working-tree" ? .top:.center)}}}}
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
         .onAppear{if graphResult==nil && !graphLoading{graphLimit=pageSize;reloadGraph()}}
     }

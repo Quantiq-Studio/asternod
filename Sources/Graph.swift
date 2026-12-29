@@ -31,6 +31,12 @@ struct GraphResult:Sendable {
         self.columns=rows.reduce(1){max($0,$1.columns)}
     }
 }
+struct GraphFocusResult:Sendable {
+    let graph:GraphResult
+    let limit:Int
+    /// Non-nil only when the target is beyond the configured bounded history.
+    let scopedTip:String?
+}
 enum GitGraph {
     static func parse(_ raw:String)->[GraphCommit]{
         let records=raw.split(separator:"\0",omittingEmptySubsequences:true)
@@ -83,10 +89,32 @@ enum GitGraph {
         }
         return rows
     }
-    static func load(_ repo:String,all:Bool,limit:Int,retainLaneStates:Bool=false)throws->GraphResult{
+    private static func validHash(_ id:String)->Bool{(id.count==40 || id.count==64) && id.allSatisfy(\.isHexDigit)}
+    /// Locate the selected tip with a bounded hash-only walk. Lay out only
+    /// enough history to show it, or use its ancestry beyond the scope/cap.
+    static func focus(_ repo:String,target:String,all:Bool,currentLimit:Int,pageSize:Int,maxHistory:Int=5000)throws->GraphFocusResult{
+        guard validHash(target) else{throw GitFailure(message:L10n.text("Identifiant Git invalide.", "Invalid Git ID."))}
+        let cap=min(5000,max(1,maxHistory)),page=min(5000,max(1,pageSize))
+        var args=["rev-list","--topo-order","--max-count=\(cap)"]
+        args += all ? ["--all","HEAD"]:["HEAD"]
+        let ids=try Git.checked(repo,args,read:true).split(whereSeparator:{$0.isWhitespace})
+        if let index=ids.firstIndex(where:{String($0)==target}){
+            let limit=min(cap,max(currentLimit,((index+page)/page)*page))
+            let graph=try load(repo,all:all,limit:limit)
+            // References may have moved between the index and graph reads.
+            if graph.rows.contains(where:{$0.id==target}){return GraphFocusResult(graph:graph,limit:limit,scopedTip:nil)}
+        }
+        let graph=try load(repo,all:all,limit:page,scopedTip:target)
+        guard graph.rows.first?.id==target else{throw GitFailure(message:L10n.text("Dernier commit introuvable dans le graphe.", "Last commit not found in the graph."))}
+        return GraphFocusResult(graph:graph,limit:page,scopedTip:target)
+    }
+    static func load(_ repo:String,all:Bool,limit:Int,retainLaneStates:Bool=false,scopedTip:String?=nil)throws->GraphResult{
         let count=min(5000,max(1,limit))
         var args=["log","--topo-order","--decorate=short","--no-color","--format=%H%x1f%P%x1f%h%x1f%s%x1f%an%x1f%at%x1f%D","-z","-n",String(count+1)]
-        args += all ? ["--all","HEAD"] : ["HEAD"]
+        if let scopedTip {
+            guard validHash(scopedTip) else{throw GitFailure(message:L10n.text("Identifiant Git invalide.", "Invalid Git ID."))}
+            args += [scopedTip,"--"]
+        }else{args += all ? ["--all","HEAD"] : ["HEAD"]}
         let result=Git.read(repo,args)
         if !result.ok {
             let head=Git.read(repo,["rev-parse","--verify","HEAD"])
