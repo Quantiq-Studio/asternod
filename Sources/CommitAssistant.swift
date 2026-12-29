@@ -43,7 +43,7 @@ struct CommitAIInput:Sendable {
     }
     static func clip(_ text:String,limit:Int=maxCharacters)->String {
         if text.count<=limit{return text}
-        return String(text.prefix(max(0,limit-30)))+"\n[Contenu tronqué localement]"
+        return String(text.prefix(max(0,limit-30)))+L10n.text("\n[Contenu tronqué localement]", "\n[Content truncated locally]")
     }
     static func load(_ repo:String)throws->CommitAIInput {
         let start=try GitSnapshot.load(repo)
@@ -57,8 +57,10 @@ struct CommitAIInput:Sendable {
         return CommitAIInput(head:start.head,index:start.indexSummary,summary:clip(names+"\n"+stat,limit:5000),patch:clip(patch,limit:14000))
     }
     func preview(includePatch:Bool,language:String,conventional:Bool)->String {
-        let style=conventional ? "Format Conventional Commits (type(scope): sujet).":"Sujet de commit impératif et concis."
-        return Self.clip("Langue par défaut : "+language+"\n"+style+"\n\nFichiers INDEXÉS :\n"+summary+(includePatch ? "\n\nDiff indexé :\n"+patch:""))
+        let style=conventional ? L10n.text("Format Conventional Commits (type(scope): sujet).", "Conventional Commits format (type(scope): subject).") : L10n.text("Sujet de commit impératif et concis.", "Concise imperative commit subject.")
+        let languageLabel=language == "Français" ? L10n.text("Français", "French") : L10n.text("Anglais", "English")
+        // Presentation language is independent from the requested commit language.
+        return Self.clip(L10n.text("Langue par défaut : ", "Default language: ")+languageLabel+"\n"+style+L10n.text("\n\nFichiers INDEXÉS :\n", "\n\nSTAGED FILES:\n")+summary+(includePatch ? L10n.text("\n\nDiff indexé :\n", "\n\nStaged diff:\n")+patch:""))
     }
     func stillCurrent(_ repo:String)throws->Bool{
         let now=try GitSnapshot.load(repo)

@@ -4,7 +4,7 @@ struct GitOutput: Sendable { let status: Int32; let text: String
     var ok: Bool { status == 0 }
     var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 }
-struct GitFailure: LocalizedError { let message: String; var errorDescription: String? { message } }
+struct GitFailure: LocalizedError { let message: String; var errorDescription: String? { L10n.diagnostic(message) } }
 private final class OutputBox: @unchecked Sendable {var data=Data()}
 enum Git {
     static func run(_ repo: String, _ args: [String], read: Bool = false, executable:String?=nil) -> GitOutput {

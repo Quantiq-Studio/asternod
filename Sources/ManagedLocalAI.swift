@@ -18,7 +18,7 @@ struct ManagedLocalModel: Sendable {
 }
 struct ManagedLocalError: LocalizedError {
     let message: String
-    var errorDescription: String? { message }
+    var errorDescription: String? { L10n.diagnostic(message) }
 }
 struct ManagedModelStore: Sendable {
     let directory: URL
@@ -179,7 +179,8 @@ struct LocalCompletionConfiguration: Sendable {
             // Do not guess the meaning of arbitrary custom style/language rules.
             return .custom
         }
-        return input.components(separatedBy: "\n").first == "Langue par défaut : Français" ? .french : .english
+        let first = input.components(separatedBy: "\n").first ?? ""
+        return ["Langue par défaut : Français", "Default language: French", "Default language: Français"].contains(first) ? .french : .english
     }
     static func escapeChat(_ text: String) -> String { text.replacingOccurrences(of: "<|", with: "<\\|").replacingOccurrences(of: "\0", with: "�") }
     static func chat(system: String, data: String) -> String {
@@ -192,9 +193,11 @@ struct LocalCompletionConfiguration: Sendable {
               input.utf8.count + custom.utf8.count <= 27_000 else { throw ManagedLocalError(message: "Aperçu trop long pour le modèle local. Réduisez le diff.") }
         let language = outputLanguage(input: input, directive: custom)
         var lines = input.components(separatedBy: "\n")
-        let defaultLanguage = lines.first?.hasPrefix("Langue par défaut : ") == true ? String(lines.removeFirst().dropFirst("Langue par défaut : ".count)) : "English"
-        let conventional = lines.first == "Format Conventional Commits (type(scope): sujet)."
-        if conventional || lines.first == "Sujet de commit impératif et concis." { lines.removeFirst() }
+        let headerPrefixes = ["Langue par défaut : ", "Default language: "]
+        let prefix = headerPrefixes.first(where: { lines.first?.hasPrefix($0) == true })
+        let defaultLanguage = prefix.map { String(lines.removeFirst().dropFirst($0.count)) } ?? "English"
+        let conventional = ["Format Conventional Commits (type(scope): sujet).", "Conventional Commits format (type(scope): subject)."].contains(lines.first ?? "")
+        if conventional || ["Sujet de commit impératif et concis.", "Concise imperative commit subject."].contains(lines.first ?? "") { lines.removeFirst() }
         let data = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         let style = conventional ? "Use Conventional Commits: fix for a correction, feat for genuinely new behavior, test for tests alone, docs for documentation. Scope is optional." : "Use a concise imperative subject; no required prefix."
         // English technical analysis is more reliable for this code model.
@@ -261,7 +264,7 @@ struct LocalCompletionConfiguration: Sendable {
     // Only enforce the default format when there is no user override. The
     // editable preview can also opt out by removing the standard format line.
     static func requiresConventional(input: String, directive: String) -> Bool {
-        directive.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && input.components(separatedBy: "\n").prefix(2).contains("Format Conventional Commits (type(scope): sujet).")
+        directive.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && input.components(separatedBy: "\n").prefix(2).contains(where: { ["Format Conventional Commits (type(scope): sujet).", "Conventional Commits format (type(scope): subject)."].contains($0) })
     }
     // Qwen byte-level tokenizer cannot produce more ordinary tokens than UTF-8
     // bytes. Reserve generation capacity plus a margin for special tokens, then

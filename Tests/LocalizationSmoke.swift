@@ -11,6 +11,14 @@ import Foundation
             check(ShortcutAction.refresh.title==(lang == .english ? "Refresh local state":"Actualiser l’état local"),"Actual shortcut title follows selected language")
             check(OnboardingStep.welcome.title==(lang == .english ? "Welcome":"Bienvenue"),"Actual onboarding title follows selected language")
             check(ChangeKind.modified.title==(lang == .english ? "Modified":"Modifié"),"Actual diff status follows selected language")
+            check(GitFailure(message:"Sélectionnez une branche locale avant de pousser.").localizedDescription == (lang == .english ? "Select a local branch before pushing.":"Sélectionnez une branche locale avant de pousser."),"Internal Git diagnostic follows interface language")
+            check(ManagedLocalError(message:"Réponse locale invalide.").localizedDescription == (lang == .english ? "Invalid local response.":"Réponse locale invalide."),"Local AI diagnostic follows interface language")
+            check(GitFailure(message:"fatal: invalid object name 'feature/test'").localizedDescription == "fatal: invalid object name 'feature/test'","Raw Git error stays unmodified")
+            check(GitFailure(message:"Git: commande échouée (17).").localizedDescription == (lang == .english ? "Git: command failed (17).":"Git: commande échouée (17)."),"Dynamic diagnostic preserves exit status")
+            let staged=CommitAIInput(head:"fictitious",index:"fixture",summary:"M Sources/Test.swift",patch:"+new")
+            let preview=staged.preview(includePatch:true,language:"Français",conventional:true)
+            check(preview.contains(lang == .english ? "Default language: French":"Langue par défaut : Français"),"Preview copy follows UI language; commit language remains French")
+            check(LocalCompletionConfiguration.outputLanguage(input:preview,directive:"") == .french && LocalCompletionConfiguration.requiresConventional(input:preview,directive:""),"Both preview languages preserve local model controls")
             return
         }
         let suite="asternod-localization-fixture-\(UUID().uuidString)"

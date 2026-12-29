@@ -19,4 +19,8 @@ for test in Tests/*Smoke.swift; do
   name=$(basename "$test" .swift)
   xcrun swiftc -swift-version 5 -parse-as-library Sources/Localization.swift Sources/Git.swift Sources/Review.swift Sources/Partial.swift Sources/Graph.swift Sources/Discard.swift Sources/Explanation.swift Sources/Preferences.swift Sources/GitTooling.swift Sources/GitSafety.swift Sources/Timeline.swift Sources/CommitAssistant.swift Sources/Conflicts.swift Sources/ConflictPresentation.swift Sources/WorkspaceUX.swift Sources/InteractiveRebase.swift Sources/StashPreview.swift Sources/ReferenceComparison.swift Sources/Shortcuts.swift Sources/ManagedLocalAI.swift Sources/OnboardingState.swift "$test" -o "build/tests/$name"
   "build/tests/$name"
+  if [[ "$name" == LocalizationSmoke ]]; then
+    "build/tests/$name" -asternodUILanguage fr
+    "build/tests/$name" -asternodUILanguage en
+  fi
 done
