@@ -41,7 +41,7 @@ For a universal binary: `ASTERNOD_ARCH=universal ./build.sh`. Local builds use a
 - Git detection, config, clone and init; configurable settings, menu bar shortcut and native macOS menus.
 
 ## Utilisation
-L’interface unifiée montre les branches à gauche, le graphe au centre et les fichiers à droite. Le choix du dépôt se trouve en haut de la colonne gauche. Cliquer sur une branche compare depuis HEAD sans checkout ; cliquer sur un commit affiche ses fichiers. Un clic sur un fichier ouvre un diff sous le graphe, avec séparateurs ajustables et mode agrandi qui conserve la sélection.
+L’interface unifiée montre les branches à gauche, le graphe au centre et les fichiers à droite. Le choix du dépôt se trouve en haut de la colonne gauche. Cliquer sur une branche compare depuis HEAD sans checkout, affiche la date du dernier commit et centre le graphe sur celui-ci. Si le commit est hors de la pagination, l’historique s’étend ou affiche temporairement la branche inspectée, avec retour au graphe général ; cliquer sur un commit affiche ses fichiers. Un clic sur un fichier ouvre un diff sous le graphe, avec séparateurs ajustables et mode agrandi qui conserve la sélection.
 1. Ouvrir Asternod. Ajouter un dépôt, cloner ou scanner un dossier pour retrouver vos projets.
 2. Choisir Tous, Modifiés ou À sync. La branche, les changements et les commits à pousser/récupérer sont affichés d’après l’état local et les dernières références distantes récupérées. Aucun fetch automatique.
 3. Utiliser ⌘1 pour les modifications locales, ⌘4 pour le stash, ⌘5 pour les worktrees et ⌘R pour actualiser. Le bouton d’apparence en haut à gauche permet de choisir Système, Clair ou Sombre.
