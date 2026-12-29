@@ -186,7 +186,7 @@ enum CommitAI {
     }
     static func generate(provider:CommitAIProvider,model:String,input:String,directive:String="")async throws->CommitMessage {
         if provider == .managedLocal {
-            return try await LocalCompletionConfiguration.generate(store: ManagedModelStore.standard(), instructions: instructions(directive:directive), input:input)
+            return try await LocalCompletionConfiguration.generate(store: ManagedModelStore.standard(), instructions: instructions(directive:directive), input:input, directive:directive)
         }
         let key=provider.keyName != nil ? try CommitAIKeychain.read(for:provider):nil
         let request=try request(provider:provider,model:model,input:input,key:key,directive:directive)

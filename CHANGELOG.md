@@ -1,3 +1,7 @@
+# Asternod 0.9.10 — real local inference compatibility
+
+- Fix llama.cpp 1.2 compatibility: preserve generated tokens, recognize its exact trailing end-of-text marker without weakening JSON validation, enforce the default Conventional Commits structure without overriding custom guidelines, and clarify structured commit output. Add opt-in real-model regression tests on synthetic changes. The lightweight model can still miss language/style preferences; always review suggestions.
+
 # Asternod 0.9.9 — guided setup and optional offline AI
 
 - Fresh-install onboarding with Git detection/configuration, repository import/clone, optional AI provider and keyboard shortcut guidance. Existing installations are not interrupted; reopen the assistant from Settings or the Repository menu.

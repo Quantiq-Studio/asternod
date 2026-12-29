@@ -42,11 +42,14 @@ import CryptoKit
         let promptURL = folder.appendingPathComponent("prompt.txt")
         try check(LocalCompletionConfiguration.brewArguments == ["install", "llama.cpp"] && LocalCompletionConfiguration.brewPaths == ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"], "engine installer absolute paths and fixed typed commands; never executed in test")
         let args = LocalCompletionConfiguration.arguments(model: modelURL, prompt: promptURL)
-        try check(args.contains(modelURL.path) && args.contains(promptURL.path) && args.contains("--offline") && args.contains("--json-schema") && !args.contains("-hf") && !args.contains(where: { $0.contains("http") || $0.contains("+new code") }), "typed local-only CLI arguments, not prompt or server")
+        try check(args.contains(modelURL.path) && args.contains(promptURL.path) && args.contains("--offline") && args.contains("--json-schema") && !args.contains("--log-disable") && !args.contains("-hf") && !args.contains(where: { $0.contains("http") || $0.contains("+new code") }), "typed local-only CLI arguments, not prompt or server")
+        try check(LocalCompletionConfiguration.requiresConventional(input: "Langue par défaut : English\nFormat Conventional Commits (type(scope): sujet).\n", directive: "") && !LocalCompletionConfiguration.requiresConventional(input: "Langue par défaut : English\nFormat Conventional Commits (type(scope): sujet).\n", directive: "Custom style"), "only enforce default Conventional Commits when no custom guideline")
         let fixture = Data(#"{"title":"fix: staged code","body":"Description\n\nSecond paragraph."}"#.utf8)
         let result = try LocalCompletionConfiguration.parse(output: fixture)
         try check(result == CommitMessage(title: "fix: staged code", body: "Description\n\nSecond paragraph."), "fixture JSON title and body extraction")
-        for invalid in ["{}", #"{"title":"a\nb","body":""}"#, #"{"title":"ok","body":"","run":"command"}"#, #"{"title":"ok","body":""}extra"#, #"{"title":"unfinished"#] { try rejects("invalid CLI output rejected") { _ = try LocalCompletionConfiguration.parse(output: Data(invalid.utf8)) } }
+        let withMarker = try LocalCompletionConfiguration.parse(output: fixture + Data(" [end of text]\n\n".utf8))
+        try check(withMarker == result, "llama-completion 1.2 trailing marker accepted")
+        for invalid in ["", "{}", #"{"title":"a\nb","body":""}"#, #"{"title":"ok","body":"","run":"command"}"#, #"{"title":"ok","body":""}extra"#, #"{"title":"unfinished"#] { try rejects("invalid CLI output rejected") { _ = try LocalCompletionConfiguration.parse(output: Data(invalid.utf8)) } }
         // Bounded local process stub; reads no real model or credentials. Verify
         // private prompt argument and no inherited environment then emit known JSON.
         let engine = folder.appendingPathComponent("fixture-completion")
@@ -57,7 +60,7 @@ import CryptoKit
         grep -q 'French imperative' "$4" || exit 2
         [ "$HOME" = "$TMPDIR" ] || exit 2
         [ -z "$HF_TOKEN" ] || exit 2
-        printf '%s\\n' '{"title":"fix: staged code","body":"fixture"}'
+        printf '%s\\n' '{"title":"fix: staged code","body":"fixture"} [end of text]'
         """
         try stub.write(to: engine, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: engine.path)
@@ -67,5 +70,41 @@ import CryptoKit
         try store.remove()
         try check(!FileManager.default.fileExists(atPath: store.modelURL.path), "remove only exact model file")
         print("ALL MANAGED LOCAL SMOKE CHECKS PASSED (fixtures only; no model downloads or real inference)")
+        // Explicit opt-in; never install/download in CI or access a real repo.
+        if ProcessInfo.processInfo.environment["ASTERNOD_TEST_REAL_LOCAL"] == "1" {
+            let real = try ManagedModelStore.standard()
+            try real.verify(real.modelURL)
+            guard let executable = LocalCompletionConfiguration.engine() else { throw ManagedLocalError(message: "Real local smoke: llama.cpp not installed") }
+            let samples = [
+                ("English; Conventional Commits; include a meaningful description.", """
+                Files STAGED: M Sources/Checkout.swift, A Tests/CheckoutTests.swift
+                diff --git a/Sources/Checkout.swift b/Sources/Checkout.swift
+                -return quantity * unitPrice
+                +guard quantity > 0, unitPrice >= 0 else { return 0 }
+                +return quantity * unitPrice
+                diff --git a/Tests/CheckoutTests.swift b/Tests/CheckoutTests.swift
+                +XCTAssertEqual(checkout.total(quantity: -1, unitPrice: 10), 0)
+                +XCTAssertEqual(checkout.total(quantity: 2, unitPrice: -5), 0)
+                """),
+                ("French, Conventional Commits; describe changes in French. Include a meaningful description.", """
+                Files STAGED: M Sources/Cache.swift, A Tests/CacheTests.swift
+                diff --git a/Sources/Cache.swift b/Sources/Cache.swift
+                -return map[key]
+                +guard let entry = map[key], entry.expiry > now else { return nil }
+                +return entry.value
+                diff --git a/Tests/CacheTests.swift b/Tests/CacheTests.swift
+                +XCTAssertNil(cache.get("expired", now: Date()))
+                """)
+            ]
+            for (index, sample) in samples.enumerated() {
+                let (directive, diff) = sample
+                let prompt = try LocalCompletionConfiguration.prompt(instructions: CommitAI.instructions(directive: directive), input: diff)
+                let start = Date()
+                let generated = try LocalCompletionConfiguration.run(engine: executable, model: real.modelURL, prompt: prompt, conventional: index == 0)
+                try check(generated.isValid && !generated.body.isEmpty, "real offline model produced title and body")
+                if index == 0 { try check(generated.title.range(of: #"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: "#, options: .regularExpression) != nil, "real offline model respects default Conventional Commit structure") }
+                print("REAL LOCAL (\(String(format: "%.2f", Date().timeIntervalSince(start)))s): \(generated.title)\n\(generated.body)")
+            }
+        }
     }
 }

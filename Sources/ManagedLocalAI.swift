@@ -172,30 +172,44 @@ struct LocalCompletionConfiguration: Sendable {
         guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               input.count <= CommitAIInput.maxCharacters,
               input.utf8.count + instructions.utf8.count <= 27_000 else { throw ManagedLocalError(message: "Aperçu trop long pour le modèle local. Réduisez le diff.") }
-        return "<|im_start|>system\n" + escaped(instructions) + "\nReturn a JSON object with title and body string properties (empty body if not needed). No markdown.\n<|im_end|>\n<|im_start|>user\n" + escaped(input) + "\n<|im_end|>\n<|im_start|>assistant\n"
+        return "<|im_start|>system\n" + escaped(instructions) + "\nOutput format for this local engine: return exactly a JSON object with title and body string properties. Put the complete subject in title, and only the description in body (empty if not needed). No markdown. For Conventional Commits, use the literal structure type(scope): subject. Choose the scope and wording only from the actual changes. Match the requested language.\n<|im_end|>\n<|im_start|>user\n" + escaped(input) + "\n<|im_end|>\n<|im_start|>assistant\n"
     }
-    static func arguments(model: URL, prompt: URL) -> [String] {
-        ["-m", model.path, "--file", prompt.path, "--no-conversation", "--no-display-prompt", "--offline", "--no-escape", "--log-disable", "--color", "off", "--ctx-size", "32768", "--no-context-shift", "--n-predict", "512", "--temp", "0.2", "--json-schema", schema]
+    static let conventionalSchema = #"{"type":"object","properties":{"title":{"type":"string","pattern":"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\\([a-zA-Z0-9._/-]+\\))?!?: .+$"},"body":{"type":"string"}},"required":["title","body"],"additionalProperties":false}"#
+    // Only enforce the default format when there is no user override. The
+    // editable preview can also opt out by removing the standard format line.
+    static func requiresConventional(input: String, directive: String) -> Bool {
+        directive.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && input.components(separatedBy: "\n").prefix(2).contains("Format Conventional Commits (type(scope): sujet).")
+    }
+    static func arguments(model: URL, prompt: URL, conventional: Bool = false) -> [String] {
+        ["-m", model.path, "--file", prompt.path, "--no-conversation", "--no-display-prompt", "--offline", "--no-escape", "--color", "off", "--ctx-size", "32768", "--no-context-shift", "--n-predict", "512", "--temp", "0.1", "--json-schema", conventional ? conventionalSchema : schema]
     }
     static func parse(output: Data) throws -> CommitMessage {
-        guard output.count <= 16_384, let dictionary = (try? JSONSerialization.jsonObject(with: output)) as? [String: String], Set(dictionary.keys) == ["title", "body"], let title = dictionary["title"], let body = dictionary["body"] else { throw ManagedLocalError(message: "Le modèle local n’a pas produit un message valide. Réessayez avec un diff plus court.") }
+        // llama-completion 1.2 prints a literal end-of-text marker on stdout;
+        // --log-disable also suppresses generated tokens in that release.
+        // Accept only this known trailing marker; never extract arbitrary JSON
+        // from logs or silently accept unrelated output.
+        guard output.count <= 16_384, let raw = String(data: output, encoding: .utf8) else { throw ManagedLocalError(message: "Réponse locale invalide.") }
+        var normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let marker = "[end of text]"
+        if normalized.hasSuffix(marker) { normalized = String(normalized.dropLast(marker.count)).trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard let dictionary = (try? JSONSerialization.jsonObject(with: Data(normalized.utf8))) as? [String: String], Set(dictionary.keys) == ["title", "body"], let title = dictionary["title"], let body = dictionary["body"] else { throw ManagedLocalError(message: "Le modèle local n’a pas produit un message valide. Réessayez avec un diff plus court.") }
         let message = CommitMessage(title: title, body: body)
         guard message.isValid, message.title.count <= 200, message.body.count <= 4000 else { throw ManagedLocalError(message: "Le message proposé est inutilisable.") }
         return message
     }
-    static func generate(store: ManagedModelStore, instructions: String, input: String) async throws -> CommitMessage {
+    static func generate(store: ManagedModelStore, instructions: String, input: String, directive: String = "") async throws -> CommitMessage {
         guard let engine = engine() else { throw ManagedLocalError(message: "Moteur local absent. Installez llama.cpp (brew install llama.cpp) depuis Réglages → IA.") }
         let prompt = try prompt(instructions: instructions, input: input)
         let worker = Task.detached(priority: .userInitiated) { () throws -> CommitMessage in
             try store.verify(store.modelURL, cancelled: { Task.isCancelled })
             try Task.checkCancellation()
-            return try run(engine: engine, model: store.modelURL, prompt: prompt, cancelled: { Task.isCancelled })
+            return try run(engine: engine, model: store.modelURL, prompt: prompt, conventional: requiresConventional(input: input, directive: directive), cancelled: { Task.isCancelled })
         }
         return try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
     }
     // No shell, no remote model flag, no HTTP server, no user environment or Git
     // working directory. Prompt stays in a private temporary file, not argv/logs.
-    static func run(engine: URL, model: URL, prompt: String, timeout: TimeInterval = 180, cancelled: () -> Bool = { false }) throws -> CommitMessage {
+    static func run(engine: URL, model: URL, prompt: String, timeout: TimeInterval = 180, conventional: Bool = false, cancelled: () -> Bool = { false }) throws -> CommitMessage {
         let fm = FileManager.default
         let directory = fm.temporaryDirectory.appendingPathComponent("asternod-inference-" + UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -208,7 +222,7 @@ struct LocalCompletionConfiguration: Sendable {
         let handle = try FileHandle(forWritingTo: stdout)
         defer { try? handle.close() }
         let process = Process()
-        process.executableURL = engine; process.arguments = arguments(model: model, prompt: promptFile)
+        process.executableURL = engine; process.arguments = arguments(model: model, prompt: promptFile, conventional: conventional)
         process.currentDirectoryURL = directory
         process.environment = ["PATH": "/usr/bin:/bin", "HOME": directory.path, "TMPDIR": directory.path, "LANG": "en_US.UTF-8"]
         process.standardOutput = handle; process.standardError = FileHandle.nullDevice; process.standardInput = FileHandle.nullDevice
