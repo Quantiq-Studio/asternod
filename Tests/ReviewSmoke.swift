@@ -31,6 +31,18 @@ import Foundation
     let renamedDiff=try GitReview.file(repo,review:feature,file:r!,branch:false)
     try check(renamedDiff.contains("rename from old name.txt") && renamedDiff.contains("rename to new name.txt"),"rename patch with both paths")
     try g(["switch","--","main"]);let before=try GitSnapshot.load(repo)
+    let selected=GitBranch(name:"feature",remote:false)
+    let tip=try GitReview.branchTip(repo,selected)
+    let expectedTimestamp=Double(try Git.checked(repo,["show","-s","--format=%ct",feature.target,"--"],read:true).trimmingCharacters(in:.whitespacesAndNewlines))!
+    try check(tip.hash==feature.target && tip.committedAt.timeIntervalSince1970==expectedTimestamp && tip.subject=="feature changes","branch date is the actual pinned committer timestamp")
+    try g(["update-ref","refs/remotes/origin/feature",feature.target])
+    let remoteTip=try GitReview.branchTip(repo,GitBranch(name:"origin/feature",remote:true))
+    try check(remoteTip==tip,"local and remote tip date metadata matches the same commit")
+    // Move the inspected ref after reading the tip: the comparison must still
+    // use exactly the commit represented by the displayed date.
+    try g(["update-ref","refs/remotes/origin/feature",root.target])
+    let pinned=try GitReview.branch(repo,GitBranch(name:"origin/feature",remote:true),tip:remoteTip)
+    try check(pinned.target==feature.target && pinned.files==feature.files,"branch comparison remains pinned after ref moves")
     let branch=try GitReview.branch(repo,GitBranch(name:"feature",remote:false))
     try check(branch.base==before.head && branch.target==feature.target && branch.ahead==1 && branch.behind==0,"branch comparison pinned to two commits")
     try check(branch.files==feature.files,"branch and commit statuses agree for one commit")
