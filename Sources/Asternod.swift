@@ -83,7 +83,7 @@ struct BinaryExplanation:View{
 }
 struct DiffLegend:View{
     let adds:Int;let removes:Int
-    var body:some View{HStack(spacing:12){Label("\(adds) ajoutée\(adds == 1 ? "":"s")",systemImage:"plus.circle.fill").foregroundStyle(successColor);Label("\(removes) supprimée\(removes == 1 ? "":"s")",systemImage:"minus.circle.fill").foregroundStyle(.red)}.font(.caption.weight(.medium))}
+    var body:some View{HStack(spacing:12){Label(L10n.text("\(adds) ajoutée\(adds == 1 ? "":"s")", "\(adds) added"),systemImage:"plus.circle.fill").foregroundStyle(successColor);Label(L10n.text("\(removes) supprimée\(removes == 1 ? "":"s")", "\(removes) removed"),systemImage:"minus.circle.fill").foregroundStyle(.red)}.font(.caption.weight(.medium))}
 }
 struct DiffDisplay:View {
     let diff:String
@@ -92,19 +92,31 @@ struct DiffDisplay:View {
     @AppStorage("diffSideBySide") private var split=false
     @AppStorage("diffFontSize") private var codeSize=11.0
     @AppStorage("diffLineNumbers") private var lineNumbers=true
-    private var lines:[ReviewDiffLine]{ReviewDiff.lines(diff)}
+    @State private var prepared:ReviewDiffPresentation?
+    private var preparationKey:ReviewDiffPresentation.Key{ReviewDiffPresentation.Key(raw:diff,sideBySide:split)}
     var body:some View{
-        let source=lines
-        VStack(spacing:0){
-            if DiffExplanation.isBinary(diff){BinaryExplanation(raw:diff,generated:generated,kind:kind)}else{
-            if source.contains(where:{$0.addition || $0.deletion || $0.context}){
-                HStack{DiffLegend(adds:source.filter(\.addition).count,removes:source.filter(\.deletion).count);Spacer();Picker(L10n.text("Affichage", "Display"),selection:$split){Text(L10n.text("Unifié", "Unified")).tag(false);Text(L10n.text("Côte à côte", "Side by side")).tag(true)}.labelsHidden().pickerStyle(.segmented).frame(width:190)}.padding(.horizontal,9).padding(.vertical,6);Divider()
+        Group{
+            if let prepared,prepared.key==preparationKey{rendered(prepared)}
+            else{ProgressView().frame(maxWidth:.infinity,maxHeight:.infinity)}
+        }.task(id:preparationKey){
+            let key=preparationKey,previous=prepared
+            let worker=Task.detached(priority:.utility){ReviewDiffPresentation.prepare(key,reusing:previous)}
+            let result=await worker.value
+            if !Task.isCancelled{prepared=result}
+        }
+    }
+    private func rendered(_ data:ReviewDiffPresentation)->some View{
+        let source=data.lines
+        return VStack(spacing:0){
+            if data.binary{BinaryExplanation(raw:diff,generated:generated,kind:kind)}else{
+            if data.hasTextChanges{
+                HStack{DiffLegend(adds:data.additions,removes:data.deletions);Spacer();Picker(L10n.text("Affichage", "Display"),selection:$split){Text(L10n.text("Unifié", "Unified")).tag(false);Text(L10n.text("Côte à côte", "Side by side")).tag(true)}.labelsHidden().pickerStyle(.segmented).frame(width:190)}.padding(.horizontal,9).padding(.vertical,6);Divider()
             }
-            if split && source.contains(where:{$0.addition || $0.deletion || $0.context}){
+            if data.key.sideBySide && data.hasTextChanges{
                 GeometryReader{geo in ScrollView{
                     let width=max(125,(geo.size.width-1)/2)
                     LazyVStack(alignment:.leading,spacing:0){HStack(spacing:1){Text(L10n.text("AVANT", "BEFORE")).frame(width:width,alignment:.leading).foregroundStyle(.red);Text(L10n.text("APRÈS", "AFTER")).frame(width:width,alignment:.leading).foregroundStyle(successColor)}.font(.caption2.weight(.semibold)).padding(.vertical,6).background(.bar)
-                        ForEach(ReviewDiff.pairs(source)){r in
+                        ForEach(data.pairs){r in
                             if let header=r.header{Text(header.isEmpty ? " ":header).font(.system(size:10,design:.monospaced)).foregroundStyle(header.hasPrefix("@@") ? accent:.secondary).padding(.horizontal,8).padding(.vertical,4).frame(maxWidth:.infinity,alignment:.leading).background(accent.opacity(header.hasPrefix("@@") ? 0.06:0))}
                             else{HStack(alignment:.top,spacing:1){diffCell(r.left,left:true,width:width);diffCell(r.right,left:false,width:width)}.background(Color.primary.opacity(0.07))}
                         }
@@ -281,7 +293,7 @@ struct FocusDiffButton:View{
     @Binding var focused:Bool
     var body:some View{Button{withAnimation(.easeInOut(duration:0.14)){focused.toggle()}}label:{Label(focused ? L10n.text("Réduire", "Minimize"):"Agrandir",systemImage:focused ? "arrow.down.right.and.arrow.up.left":"arrow.up.left.and.arrow.down.right").font(.caption.weight(.medium))}.buttonStyle(.borderless).help(focused ? L10n.text("Rétablir les panneaux", "Restore panes"): L10n.text("Agrandir le fichier sur toute la fenêtre", "Expand file to full window"))}
 }
-struct RepoSummary:Sendable {let branch:String;let changes:Int;let ahead:Int;let behind:Int}
+struct RepoSummary:Equatable,Sendable {let branch:String;let changes:Int;let ahead:Int;let behind:Int}
 struct RepoEntry: Identifiable, Hashable { let path:String; var id:String{path}; var name:String{URL(fileURLWithPath:path).lastPathComponent} }
 struct Pending: Identifiable {
     let id=UUID(); let repo:String; let branch:String; let head:String
@@ -372,10 +384,10 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
         Task {let values=await Task.detached(priority:.background){() -> [String:RepoSummary] in
             var out:[String:RepoSummary]=[:]
             for path in paths {let r=Git.read(path,["status","--porcelain=v2","--branch","-z","--untracked-files=normal"]);guard r.ok else{continue};var b="",n=0,a=0,d=0
-                for field in r.text.split(separator:"\0"){if field.hasPrefix("# branch.head "){b=String(field.dropFirst(14))}else if field.hasPrefix("# branch.ab "){let v=field.dropFirst(12).split(separator:" ");if v.count==2{a=Int(v[0].dropFirst()) ?? 0;d=Int(v[1].dropFirst()) ?? 0}}else if field.hasPrefix("1 ") || field.hasPrefix("2 ") || field.hasPrefix("u ") || field.hasPrefix("? "){n+=1}}
+                let parsed=GitSnapshot.parseSummary(r.text);b=parsed.branch;n=parsed.changes;a=parsed.ahead;d=parsed.behind
                 out[path]=RepoSummary(branch:b,changes:n,ahead:a,behind:d)
             };return out}.value
-            self.summaries=values;self.summaryLoading=false
+            if self.summaries != values{self.summaries=values};self.summaryLoading=false
         }
     }
     func refresh(){
@@ -385,7 +397,7 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
             let value=await Task.detached(priority:.utility){ Result{try GitSnapshot.load(repo)} }.value
             guard self.revision==token,self.selected==repo,!self.busy else{return}
             self.loading=false
-            switch value {case .success(let s):self.snapshot=s;self.refreshed=Date();self.summaries[repo]=RepoSummary(branch:s.branch,changes:s.files.count,ahead:s.ahead,behind:s.behind)
+            switch value {case .success(let s):if self.snapshot != s{self.snapshot=s};self.refreshed=Date();let summary=RepoSummary(branch:s.branch,changes:s.files.count,ahead:s.ahead,behind:s.behind);if self.summaries[repo] != summary{self.summaries[repo]=summary}
             case .failure(let e): self.snapshot=nil; self.message=e.localizedDescription;self.failed=true}
         }
     }
@@ -553,6 +565,7 @@ struct WorkspaceView:View {
     @State private var repoFilter:RepoFilter = .all
     @State private var file:GitFile?
     @State private var diff=""
+    @State private var preparedPartial:PartialPatch?
     @State private var diffStaged=false
     @State private var commitText=""
     @State private var commitBody=""
@@ -696,7 +709,7 @@ struct WorkspaceView:View {
             while !Task.isCancelled{
                 do{try await Task.sleep(nanoseconds:UInt64(interval)*1_000_000_000)}catch{return}
                 guard !Task.isCancelled else{return}
-                if !store.loading && !store.busy{store.refresh()}
+                if canPollVisibleWorkspace && !store.loading && !store.busy{store.refresh()}
             }
         }
         .task(id:summaryRefresh){
@@ -705,19 +718,28 @@ struct WorkspaceView:View {
             while !Task.isCancelled{
                 do{try await Task.sleep(nanoseconds:UInt64(interval)*1_000_000_000)}catch{return}
                 guard !Task.isCancelled else{return}
-                if !store.busy{store.refreshSummaries()}
+                if canPollVisibleWorkspace && !store.busy{store.refreshSummaries()}
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)){_ in refreshVisibleWorkspace()}
+        .onReceive(NotificationCenter.default.publisher(for:NSWindow.didDeminiaturizeNotification)){_ in refreshVisibleWorkspace()}
          .onChange(of:focusDiff){_,new in if new{previousVisibility=visibility;visibility = .detailOnly}else{visibility=previousVisibility}}
         .onChange(of:tab){_,_ in if focusDiff{focusDiff=false};reviewFilter=nil}
-        .onChange(of:store.selected){old,new in if let old{commitDrafts[old]=(commitText,commitBody)}; if conflictRequest != nil{closeConflict()};repoPicker=false;showDiff=false;reviewFilter=nil;graphToken=UUID();graphResult=nil;graphLoading=false;graphError="";graphLimit=pageSize;graphSearch="";graphCursor = -1;graphTarget=nil;focusDiff=false;file=nil;diff="";lastDiffKey="";commitText=new.flatMap{commitDrafts[$0]?.title} ?? "";commitBody=new.flatMap{commitDrafts[$0]?.body} ?? "";workingFilter="";selectedCommit=nil;selectedHistory=nil;commitReview=nil;selectedCommitFile=nil;commitPreview="";commitError="";selectedBranch=nil;branchReview=nil;branchFile=nil;branchPreview="";branchError="";tab = .changes}
-        .onChange(of:store.refreshed){_,_ in if let f=file {if let updated=store.snapshot?.files.first(where:{$0.path==f.path}){if !f.staged && updated.staged && !updated.unstaged{diffStaged=true};if f.staged && !updated.staged && updated.unstaged{diffStaged=false};file=updated;loadDiff(updated)}else{file=nil;diff="";if tab == .changes{focusDiff=false;showDiff=false}}}}
+        .onChange(of:store.selected){old,new in if let old{commitDrafts[old]=(commitText,commitBody)}; if conflictRequest != nil{closeConflict()};repoPicker=false;showDiff=false;reviewFilter=nil;graphToken=UUID();graphResult=nil;graphLoading=false;graphError="";graphLimit=pageSize;graphSearch="";graphCursor = -1;graphTarget=nil;focusDiff=false;file=nil;diff="";preparedPartial=nil;lastDiffKey="";commitText=new.flatMap{commitDrafts[$0]?.title} ?? "";commitBody=new.flatMap{commitDrafts[$0]?.body} ?? "";workingFilter="";selectedCommit=nil;selectedHistory=nil;commitReview=nil;selectedCommitFile=nil;commitPreview="";commitError="";selectedBranch=nil;branchReview=nil;branchFile=nil;branchPreview="";branchError="";tab = .changes}
+        .onChange(of:store.refreshed){_,_ in if let f=file {if let updated=store.snapshot?.files.first(where:{$0.path==f.path}){if !f.staged && updated.staged && !updated.unstaged{diffStaged=true};if f.staged && !updated.staged && updated.unstaged{diffStaged=false};file=updated;if tab == .changes && showDiff{loadDiff(updated)}}else{file=nil;diff="";preparedPartial=nil;if tab == .changes{focusDiff=false;showDiff=false}}}}
         .onChange(of:store.completedCommitID){_,new in if new != nil{commitText="";commitBody="";if let repo=store.selected{commitDrafts.removeValue(forKey:repo)}}}
-        .onChange(of:store.snapshot?.history){_,_ in if graphResult != nil,!graphLoading{reloadGraph()}}
+        .onChange(of:store.snapshot?.graphRevision){_,new in if graphResult != nil || graphLoading{reloadGraph()};if new != nil,tab == .branches,let choice=selectedBranch{inspectBranch(choice)}}
         .onChange(of:graphAll){_,_ in graphLimit=pageSize;reloadGraph()}
         .onChange(of:rawPageSize){_,_ in graphLimit=pageSize;reloadGraph()}
         .onChange(of:graphSearch){_,_ in graphCursor = -1}
-        .onChange(of:store.snapshot?.head){_,new in if new != nil,tab == .branches,let choice=selectedBranch{inspectBranch(choice)}}
+    }
+    private var canPollVisibleWorkspace:Bool{
+        NSApp.isActive || NSApp.windows.contains{$0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible)}
+    }
+    private func refreshVisibleWorkspace(){
+        guard !store.busy else{return}
+        if localRefresh>0,!store.loading{store.refresh()}
+        if summaryRefresh>0{store.refreshSummaries()}
     }
     var navigationRail:some View {
         VStack(alignment:.leading,spacing:0){
@@ -1198,26 +1220,29 @@ struct WorkspaceView:View {
                     HStack(spacing:10){VStack(alignment:.leading,spacing:3){Text(URL(fileURLWithPath:f.path).lastPathComponent).font(.headline).lineLimit(1);Text(f.path).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)};Spacer();FocusDiffButton(focused:$focusDiff);if !f.conflict && f.oldPath==nil && s.operation.isEmpty{Menu{if GitDiscard.canDiscard(f,mode:.working){Button(f.untracked ? L10n.text("Mettre à la Corbeille…", "Move to Trash…") : L10n.text("Abandonner les modifications non indexées…", "Discard unstaged changes…"),role:.destructive){store.discardFile(f,mode:.working)}};if GitDiscard.canDiscard(f,mode:.all){Button(L10n.text("Abandonner toutes les modifications…", "Discard all changes…"),role:.destructive){store.discardFile(f,mode:.all)}}}label:{Label(f.untracked ? L10n.text("Corbeille", "Trash"):L10n.text("Abandonner", "Discard"),systemImage:"trash").font(.caption.weight(.medium)).foregroundStyle(.red)}.menuStyle(.borderlessButton).fixedSize().disabled(store.busy)};if f.conflict{Button(L10n.text("Résoudre le conflit…", "Resolve conflict…")){openConflict(f)}.buttonStyle(.borderedProminent).disabled(store.busy)}else{Button{if let repo=store.selected{AsternodEditor.open(URL(fileURLWithPath:repo).appendingPathComponent(f.path),preferred:editor)}}label:{Image(systemName:"arrow.up.right.square")}.help(L10n.text("Ouvrir dans l’éditeur configuré", "Open in configured editor"));Menu{Button(L10n.text("Modifications locales", "Local changes")){diffStaged=false;loadDiff(f)};Button(L10n.text("Modifications indexées", "Staged changes")){diffStaged=true;loadDiff(f)}}label:{Label(diffStaged ? L10n.text("Indexé", "Staged"):"Local",systemImage:"arrow.left.arrow.right")}.menuStyle(.borderlessButton).fixedSize().disabled(f.untracked)}}.padding(14)
                     HStack(spacing:6){Image(systemName:f.untracked ? "doc.badge.plus":diffStaged ? "checkmark.circle.fill":"pencil.circle").foregroundStyle(diffStaged ? successColor:.secondary);Text(f.untracked ? L10n.text("Nouveau fichier local · absent du prochain commit", "New local file · excluded from next commit"):diffStaged ? L10n.text("Changements déjà inclus dans le prochain commit", "Changes already included in next commit"):L10n.text("Changements locaux non inclus dans le prochain commit", "Local changes excluded from next commit")).font(.caption.weight(.medium)).foregroundStyle(.secondary);Spacer()}.padding(.horizontal,14).padding(.bottom,9)
                     if f.conflict{HStack{Image(systemName:"exclamationmark.triangle");Text(L10n.text("Choisissez les modifications à conserver dans l’éditeur de conflits, puis indexez le résultat.", "Choose changes to keep in the conflict editor, then stage the result.")).font(.caption);Spacer()}.foregroundStyle(.orange).padding(10).background(Color.orange.opacity(0.1))}
-                    Divider();if !f.conflict && !f.untracked && f.oldPath==nil && s.operation.isEmpty,let patch=try? PartialPatch.parse(diff){PartialReviewPanel(patch:patch,raw:diff,staged:diffStaged,isBusy:store.busy){selection,action in store.applyPartial(file:f,raw:diff,selected:selection,action:action)}.id(f.path+"-"+String(diffStaged))}else{DiffDisplay(diff:diff,generated:GeneratedArtifact.detect(f.path),kind:f.untracked ? .untracked:ChangeKind(diffStaged ? String(f.code.prefix(1)):String(f.code.suffix(1))))}
+                    Divider();if !f.conflict && !f.untracked && f.oldPath==nil && s.operation.isEmpty,let patch=preparedPartial{PartialReviewPanel(patch:patch,raw:diff,staged:diffStaged,isBusy:store.busy){selection,action in store.applyPartial(file:f,raw:diff,selected:selection,action:action)}.id(f.path+"-"+String(diffStaged))}else{DiffDisplay(diff:diff,generated:GeneratedArtifact.detect(f.path),kind:f.untracked ? .untracked:ChangeKind(diffStaged ? String(f.code.prefix(1)):String(f.code.suffix(1))))}
                 }else{VStack(spacing:13){Image(systemName:"doc.text.magnifyingglass").font(.system(size:42,weight:.ultraLight)).foregroundStyle(accent.opacity(0.65));Text(L10n.text("Inspecter les changements", "Inspect changes")).font(.title3.weight(.semibold));Text(L10n.text("Sélectionnez un fichier à droite pour comparer\nles modifications ligne par ligne.", "Select a file on the right to compare\nchanges line by line.")).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)}.frame(maxWidth:.infinity,maxHeight:.infinity)}
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
     func loadDiff(_ f:GitFile){
-        guard let repo=store.selected else{return};let token=UUID();selectionToken=token;let stage=diffStaged;let key=repo+"|"+f.path+"|"+String(stage);if lastDiffKey != key{lastDiffKey=key;diff=L10n.text("Chargement…", "Loading…")}
-        Task {let output=await Task.detached(priority:.utility){() -> String in
+        guard let repo=store.selected else{return};let token=UUID();selectionToken=token;let stage=diffStaged;let key=repo+"|"+f.path+"|"+String(stage);if lastDiffKey != key{lastDiffKey=key;diff=L10n.text("Chargement…", "Loading…");preparedPartial=nil}
+        Task {let prepared=await Task.detached(priority:.utility){() -> (String,PartialPatch?) in
             var args=["--literal-pathspecs","diff","--no-ext-diff","--no-textconv","--color=never"]
             if stage{args.append("--cached")}
             if f.untracked && !stage{args += ["--no-index","--","/dev/null",f.path]}else{args += ["--",f.path]; if let old=f.oldPath{args.append(old)}}
             let r=Git.read(repo,args)
-            let t=String(r.text.prefix(120_000));return t.isEmpty ? L10n.text("Aucune différence pour cette sélection.", "No differences for this selection."):t+(r.text.count>120_000 ? L10n.text("\n… aperçu tronqué", "\n… truncated preview"):"")
+            let t=String(r.text.prefix(120_000))
+            let output=t.isEmpty ? L10n.text("Aucune différence pour cette sélection.", "No differences for this selection."):t+(r.text.count>120_000 ? L10n.text("\n… aperçu tronqué", "\n… truncated preview"):"")
+            let patch:PartialPatch?=f.conflict || f.untracked || f.oldPath != nil ? nil:try? PartialPatch.parse(output)
+            return (output,patch)
         }.value
-        if selectionToken==token,store.selected==repo,diff != output {diff=output}}
+        if selectionToken==token,store.selected==repo,diff != prepared.0 {diff=prepared.0;preparedPartial=prepared.1}}
     }
     func inspectBranch(_ branch:GitBranch){
         guard let repo=store.selected else{return};tab = .branches;showDiff=false;reviewFilter=nil;selectedBranch=branch;branchReview=nil;branchError="";branchFile=nil;branchPreview="";let token=UUID();branchToken=token
         Task{let result=await Task.detached(priority:.utility){Result{try GitReview.branch(repo,branch)}}.value
             guard branchToken==token,store.selected==repo else{return}
-            switch result{case .success(let review):branchReview=review;if graphResult?.rows.contains(where:{$0.id==review.target}) == true{jumpGraph(to:review.target)};if let first=ChangeKind.allCases.compactMap({k in review.files.first(where:{$0.kind==k})}).first{if autoOpenReview && tab == .branches && selectedBranch==branch{showDiff=true};inspectBranchFile(first)}
+            switch result{case .success(let review):branchReview=review;if graphResult?.rows.contains(where:{$0.id==review.target}) == true{jumpGraph(to:review.target)};if let first=ChangeKind.allCases.compactMap({k in review.files.first(where:{$0.kind==k})}).first{if autoOpenReview && tab == .branches && selectedBranch==branch{showDiff=true;inspectBranchFile(first)}else{branchFile=first}}
             case .failure(let e):branchError=e.localizedDescription}
         }
     }
@@ -1336,7 +1361,7 @@ struct WorkspaceView:View {
         guard let repo=store.selected,let id=row.sha else{return};tab = .history;showDiff=false;reviewFilter=nil;selectedCommit=id;selectedHistory=row;commitReview=nil;commitError="";selectedCommitFile=nil;commitPreview="";let token=UUID();historyToken=token
         Task{let result=await Task.detached(priority:.utility){Result{try GitReview.commit(repo,id)}}.value
             guard historyToken==token,store.selected==repo else{return}
-            switch result{case .success(let review):commitReview=review;if let first=ChangeKind.allCases.compactMap({k in review.files.first(where:{$0.kind==k})}).first{if autoOpenReview && tab == .history && selectedCommit==id{showDiff=true};inspectCommitFile(first)}
+            switch result{case .success(let review):commitReview=review;if let first=ChangeKind.allCases.compactMap({k in review.files.first(where:{$0.kind==k})}).first{if autoOpenReview && tab == .history && selectedCommit==id{showDiff=true;inspectCommitFile(first)}else{selectedCommitFile=first}}
             case .failure(let e):commitError=e.localizedDescription}
         }
     }
