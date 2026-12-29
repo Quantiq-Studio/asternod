@@ -1,3 +1,7 @@
+# Asternod 0.9.11 — stronger local commit prompts
+
+- Dedicated, concise prompts for staged changes; distinguish added/removed lines from context and give custom naming guidelines priority. French requests can use a bounded local translation pass with prefix, numeric and code-span checks; retain the original suggestion with a language warning if translation is not validated. Real offline regression fixtures cover English, French and an explicit ticket-prefix override.
+
 # Asternod 0.9.10 — real local inference compatibility
 
 - Fix llama.cpp 1.2 compatibility: preserve generated tokens, recognize its exact trailing end-of-text marker without weakening JSON validation, enforce the default Conventional Commits structure without overriding custom guidelines, and clarify structured commit output. Add opt-in real-model regression tests on synthetic changes. The lightweight model can still miss language/style preferences; always review suggestions.

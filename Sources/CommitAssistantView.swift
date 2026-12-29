@@ -119,6 +119,7 @@ struct CommitAssistantView:View {
     @State private var suggestionBody=""
     @State private var hasSuggestion=false
     @State private var error=""
+    @State private var languageWarning=false
     @State private var showDirective=true
     @State private var generationTask:Task<Void,Never>?
     @StateObject private var managedSetup=ManagedLocalSetup.shared
@@ -132,7 +133,10 @@ struct CommitAssistantView:View {
             if loading{ProgressView("Lecture de l’index…").frame(maxWidth:.infinity,maxHeight:.infinity)}
             else if let draft{
                 payload(draft)
-                if hasSuggestion{suggestedMessage}
+                if hasSuggestion{
+                    suggestedMessage
+                    if languageWarning { Label("Le modèle n’a pas confirmé le français dans tout le message. Relancez ou corrigez la proposition.",systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
+                }
             }
             if provider == .managedLocal && !managedReady{
                 Label("Installez le moteur et téléchargez le modèle dans Réglages → IA avant de générer un message.",systemImage:"info.circle").font(.caption).foregroundStyle(.secondary)
@@ -194,9 +198,9 @@ struct CommitAssistantView:View {
     }
     private func generate(){
         let choice=provider,selectedModel=model,input=preview,custom=CommitAIInput.directive(directive)
-        busy=true;error="";hasSuggestion=false
+        busy=true;error="";hasSuggestion=false;languageWarning=false
         generationTask = Task{
-            do{let message=try await CommitAI.generate(provider:choice,model:selectedModel,input:input,directive:custom);suggestion=message.title;suggestionBody=message.body;hasSuggestion=true}
+            do{let message=try await CommitAI.generate(provider:choice,model:selectedModel,input:input,directive:custom);suggestion=message.title;suggestionBody=message.body;hasSuggestion=true;languageWarning=choice == .managedLocal && LocalCompletionConfiguration.outputLanguage(input:input,directive:custom) == .french && !LocalCompletionConfiguration.isLikelyFrench(message)}
             catch is CancellationError{self.error="Génération annulée."}
             catch{self.error=error.localizedDescription}
             generationTask=nil;busy=false
