@@ -37,7 +37,7 @@ For a universal binary: `ASTERNOD_ARCH=universal ./build.sh`. Local builds use a
 
 - Branches, commit graph, changes, file diffs and resizable panes in one workspace.
 - Stage/unstage/discard by file, hunk or line; commit, stash, switch, merge, rebase and sync with explicit confirmations.
-- Conflict detection, external editor resolution, continue/abort; integrated three-way editor is on the roadmap.
+- Integrated three-way text conflict resolution, choose blocks and edit the result; guarded save/stage, explicit continue/abort. External editor fallback for special conflicts.
 - Git detection, config, clone and init; configurable settings, menu bar shortcut and native macOS menus.
 
 ## Utilisation
@@ -50,7 +50,7 @@ L’interface unifiée montre les branches à gauche, le graphe au centre et les
 6. Historique : graphe basé sur les vrais parents des commits (courbes colorées, anneau pour les merges, repère HEAD), toutes les branches ou branche active, recherche SHA/message/auteur/référence parmi les commits chargés, pagination par 250 jusqu’à 5000. Sélectionner un commit affiche son inspecteur et le diff par fichier (premier parent pour les merges).
 7. Stash : inclut fichiers suivis et non suivis, pas ignorés ; appliquer conserve le stash, appliquer et retirer le supprime si Git réussit.
 8. Fetch, pull fast-forward ou rebase, push de la branche explicitement affichée. Force-with-lease est optionnel, protégé par la référence amont observée et interdit sur les branches principales nommées.
-9. Conflits : ouvrir le fichier dans l’éditeur externe, corriger, indexer les résolutions, continuer/annuler. L’éditeur de fusion à trois panneaux n’est pas encore intégré.
+9. Conflits : sélectionner un fichier en conflit puis Résoudre le conflit. Comparer base/actuel/entrant, choisir un fichier complet, chaque bloc ou les lignes individuelles ; le résultat est reconstruit en direct et reste modifiable dans la page intégrée. Enregistrer et indexer uniquement ce fichier après confirmation, puis continuer/annuler séparément. Les conflits binaires, les suppressions/renommages, les modes différents et encodages spéciaux nécessitent l’éditeur externe.
 10. Les séparateurs sont redimensionnables (double-clic pour réinitialiser), les tailles sont mémorisées et Agrandir bascule vers le fichier plein écran utile.
 11. Les identifiants sont gérés par Git/SSH/Keychain existants ; le mode non interactif remonte les erreurs plutôt que demander des secrets. Authentifier dans le terminal si nécessaire.
 Le moteur vérifie l’état de la branche et de HEAD avant mutation, ainsi que l’index avant un commit. Pas de modification Git automatique.
@@ -59,7 +59,7 @@ Le moteur vérifie l’état de la branche et de HEAD avant mutation, ainsi que 
 Asternod est une application macOS normale : menu actif Asternod, Dock, Cmd-Tab, titre du dépôt et menus Dépôt / Git. Le raccourci de barre des menus reste facultatif dans Réglages → Apparence.
 
 ## Réglages
-Ouvrir la roue dentée ou ⌘,. Cinq onglets : Général, Apparence, Historique, Diff et fichiers, Git. Les préférences d’Asternod sont persistantes ; les changements de configuration Git doivent être validés individuellement (bouton OK puis Enregistrer). Le retour aux paramètres Asternod par défaut ne modifie pas les dépôts ni les fichiers Git config.
+Ouvrir la roue dentée ou ⌘,. Six onglets : Général, Apparence, Historique, Diff et fichiers, Git, IA. Les préférences d’Asternod sont persistantes ; les changements de configuration Git doivent être validés individuellement (bouton OK puis Enregistrer). Le retour aux paramètres Asternod par défaut ne modifie pas les dépôts ni les fichiers Git config.
 
 ## Installation Git et nouveaux dépôts
 - Réglages → Git : détecte la version et le chemin de Git (Homebrew ou outils Apple), permet de choisir l’exécutable disponible. Si Git n’est pas présent, installation assistée via Homebrew ou les Command Line Tools d’Apple. Aucun téléchargement automatique au démarrage.
@@ -67,6 +67,16 @@ Ouvrir la roue dentée ou ⌘,. Cinq onglets : Général, Apparence, Historique,
 - Dépôts → Cloner : HTTPS, SSH ou chemin local, dossier parent, nom, branche facultative, profondeur 1 facultative. Refuse un dossier existant et les URL avec identifiants HTTPS ou jetons. Authentification via Git/SSH/Keychain existants ; si un dépôt privé requiert un assistant d’authentification, finir la configuration dans le terminal.
 - Dépôts → menu … → Initialiser un dépôt : dossier nouveau ou existant non-Git ; refuse un dossier situé dans un dépôt existant.
 
+
+## Assistant de titre de commit (optionnel)
+
+Réglages → IA : choisir OpenAI (API et sa propre clé, enregistrée dans le Trousseau macOS) ou un modèle Ollama installé sur le serveur local. La plateforme API OpenAI est distincte de l’abonnement ChatGPT. L’assistant est désactivé par défaut ; aucun abonnement Asternod, aucune requête en arrière-plan.
+
+Dans le panneau Commit, le bouton ✨ ouvre l’aperçu modifiable de la requête. Seuls les noms/statistiques des fichiers indexés sont inclus par défaut. Le diff du code est optionnel ; vérifiez et retirez les données confidentielles avant l’envoi. OpenAI reçoit la requête directement (stockage de la réponse désactivé dans la demande, politique fournisseur applicable) ; Ollama reçoit la requête sur 127.0.0.1, choisissez un modèle local et désactivez le cloud si nécessaire. Le résultat est uniquement un titre modifiable ; vous restez seul responsable de la validation du commit.
+
+## Récupération et historique des fichiers
+
+Récupération Git (⌘6) affiche les mouvements récents de HEAD, y compris les commits devenus inaccessibles via la branche après un reset/rebase. Inspecter le commit ou créer une branche de secours locale sans remplacer la branche active ni modifier ses fichiers. Clic droit sur un fichier suivi → Historique du fichier : liste des commits jusqu'à 250, avec suivi des renommages et recherche.
 
 ## License
 

@@ -91,7 +91,7 @@ struct PartialRequest:Sendable {
 }
 enum GitPartial {
     static func raw(_ repo:String,path:String,staged:Bool)throws->String{
-        var args=["diff","--no-ext-diff","--no-textconv","--color=never"]
+        var args=["--literal-pathspecs","diff","--no-ext-diff","--no-textconv","--color=never"]
         if staged{args.append("--cached")}
         args += ["--",path]
         return try Git.checked(repo,args,read:true)

@@ -1,0 +1,49 @@
+import Foundation
+@main struct CommitAssistantSmoke {
+    static func main()throws{
+        let fm=FileManager.default
+        let folder=fm.temporaryDirectory.appendingPathComponent("Asternod-ai-"+UUID().uuidString)
+        try fm.createDirectory(at:folder,withIntermediateDirectories:true)
+        defer {try? fm.removeItem(at:folder)}
+        let repo=folder.resolvingSymlinksInPath().path
+        @discardableResult func g(_ a:[String])throws->String{try Git.checked(repo,a)}
+        func write(_ p:String,_ value:String)throws{try value.write(toFile:repo+"/"+p,atomically:true,encoding:.utf8)}
+        func check(_ cond:Bool,_ what:String)throws{if !cond{throw GitFailure(message:"FAILED: "+what)};print("PASS "+what)}
+        try g(["init","--initial-branch=main"])
+        try g(["config","user.name","Fixture"]);try g(["config","user.email","fixture@example.invalid"])
+        try write("tracked.txt","base\n");try write("other.txt","base\n");try g(["add","-A"]);try g(["commit","-m","Initial"])
+        try write("tracked.txt","staged changes\n");try g(["add","--","tracked.txt"]);try write("tracked.txt","different unstaged content\n");try write("other.txt","private unstaged\n");try write("untracked.env","secret not staged\n")
+        let input=try CommitAIInput.load(repo)
+        let summary=input.preview(includePatch:false,language:"English",conventional:true)
+        let full=input.preview(includePatch:true,language:"Français",conventional:false)
+        try check(summary.contains("tracked.txt") && !summary.contains("staged changes") && !summary.contains("other.txt") && !summary.contains("untracked.env"),"default payload contains staged metadata only")
+        try check(full.contains("+staged changes") && !full.contains("private unstaged") && !full.contains("different unstaged content") && !full.contains("secret not staged"),"optional patch excludes working and untracked content")
+        let unchanged=try input.stillCurrent(repo);try check(unchanged,"input tied to staged snapshot")
+        try g(["add","--","tracked.txt"]);let changed=try input.stillCurrent(repo)
+        try check(!changed,"updated index invalidates previous suggestion")
+        try check(CommitAIInput.clip(String(repeating:"a",count:21000)).count<=20000,"prompt limit")
+        let request=try CommitAI.request(provider:.openAI,model:"test-model",input:summary,key:"fixture-key-not-real")
+        let params=try JSONSerialization.jsonObject(with:request.httpBody!) as! [String:Any]
+        try check(request.url?.host=="api.openai.com" && request.url?.scheme=="https" && request.httpMethod=="POST" && params["store"] as? Bool==false && params["tools"]==nil,"OpenAI fixed endpoint, no tool access, storage disabled")
+        try check(request.value(forHTTPHeaderField:"Authorization")=="Bearer fixture-key-not-real" && params["input"] as? String==summary,"sends only reviewed input with authorization separately")
+        let response=Data("""
+        {"status":"completed","output":[{"type":"reasoning","summary":[{"text":"IGNORE"}]},{"type":"message","content":[{"type":"output_text","text":"fix: correct staged change"}]}]}
+        """.utf8)
+        let title=try CommitAI.parse(response,provider:.openAI)
+        try check(title=="fix: correct staged change","parse response only")
+        let local=try CommitAI.request(provider:.ollama,model:"fixture-local",input:summary)
+        try check(local.url?.host=="127.0.0.1" && local.value(forHTTPHeaderField:"Authorization")==nil,"Ollama fixed loopback, no API key")
+        let fallback=try CommitAI.parse(Data("{\"message\":{\"content\":\"docs: update guide\"}}".utf8),provider:.ollama)
+        try check(fallback=="docs: update guide","Ollama response parsed")
+        var rejected=false
+        do{_ = try CommitAI.request(provider:.off,model:"test",input:"test",key:nil)}catch{rejected=true}
+        try check(rejected,"disabled provider refuses request")
+        rejected=false
+        do{_ = try CommitAI.request(provider:.ollama,model:"test-cloud",input:"test")}catch{rejected=true}
+        try check(rejected,"cloud-tagged Ollama model refused")
+        rejected=false
+        do{_ = try CommitAI.parse(Data("{\"status\":\"incomplete\"}".utf8),provider:.openAI)}catch{rejected=true}
+        try check(rejected,"incomplete response refuses suggestion")
+        print("ALL COMMIT ASSISTANT CHECKS PASSED (no real keys, no network)")
+    }
+}

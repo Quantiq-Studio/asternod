@@ -53,6 +53,7 @@ struct AsternodSettings:View {
                 history.tabItem{Label("Historique",systemImage:"point.topleft.down.to.point.bottomright.curvepath")}
                 review.tabItem{Label("Diff et fichiers",systemImage:"doc.text.magnifyingglass")}
                 GitSetupView(store:store).tabItem{Label("Git",systemImage:"terminal")}
+                CommitAISettings().tabItem{Label("IA",systemImage:"sparkles")}
             }.padding(.horizontal,10).padding(.top,5)
             Divider()
             HStack(spacing:8){
@@ -61,7 +62,7 @@ struct AsternodSettings:View {
                 Spacer()
                 Button("Rétablir les réglages par défaut…"){resetConfirm=true}.font(.caption)
             }.padding(13).background(.bar)
-        }.frame(width:610,height:500).preferredColorScheme(theme=="light" ? .light:theme=="dark" ? .dark:nil).tint(green)
+        }.frame(width:610,height:500).preferredColorScheme(theme=="light" ? .light:theme=="dark" ? .dark:nil).tint(Color(red:0.36,green:0.32,blue:0.79))
             .alert("Rétablir les réglages ?",isPresented:$resetConfirm){Button("Annuler",role:.cancel){};Button("Rétablir"){AsternodPreferences.reset()}}message:{Text("Seules les préférences d’Asternod seront réinitialisées. Vos dépôts, branches, fichiers et configurations Git resteront intacts.")}
     }
     var general:some View{

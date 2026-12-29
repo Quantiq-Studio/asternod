@@ -74,7 +74,7 @@ struct GitFile: Identifiable, Hashable, Sendable {
     var conflict:Bool { ["DD","AU","UD","UA","DU","AA","UU"].contains(code) }
 }
 struct GitBranch: Identifiable, Hashable, Sendable { let name:String; let remote:Bool; var id:String {name} }
-struct GitStash: Identifiable, Hashable, Sendable { let ref:String; let message:String; var id:String{ref} }
+struct GitStash: Identifiable, Hashable, Sendable { let ref:String; let message:String; let oid:String; var id:String{ref} }
 struct GitWorktree: Identifiable, Hashable, Sendable { let path:String; let branch:String; var id:String{path} }
 struct GitSnapshot: Sendable {
     var branch = "HEAD"; var upstream = ""; var ahead=0; var behind=0
@@ -121,9 +121,9 @@ struct GitSnapshot: Sendable {
             guard !p.isEmpty, p.count == 1 || p[1].isEmpty else { return nil }
             return GitBranch(name:String(p[0]),remote:true)
         }
-        s.stashes=Git.read(repo,["stash","list","--format=%gd%x09%gs"]).trimmed.split(separator:"\n").compactMap{ l in
-            let p=l.split(separator:"\t",maxSplits:1,omittingEmptySubsequences:false)
-            return p.count == 2 ? GitStash(ref:String(p[0]),message:String(p[1])) : nil
+        s.stashes=Git.read(repo,["stash","list","--format=%gd%x09%H%x09%gs"]).trimmed.split(separator:"\n").compactMap{ l in
+            let p=l.split(separator:"\t",maxSplits:2,omittingEmptySubsequences:false)
+            return p.count == 3 ? GitStash(ref:String(p[0]),message:String(p[2]),oid:String(p[1])) : nil
         }
         let wt=Git.read(repo,["worktree","list","--porcelain","-z"]).text
         var path="", b=""

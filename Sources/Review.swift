@@ -70,8 +70,8 @@ enum GitReview {
     static func file(_ repo:String,review:ReviewResult,file:ReviewFile,branch:Bool)throws->String{
         let options=["--patch","--no-ext-diff","--no-textconv","--color=never","--find-renames"]
         let paths=[file.path]+(file.oldPath.map{[$0]} ?? [])
-        if branch,let base=review.base {return try Git.checked(repo,["diff"]+options+[base,review.target,"--"]+paths,read:true)}
-        return try Git.checked(repo,["show","--format=","--diff-merges=first-parent"]+options+[review.target,"--"]+paths,read:true)
+        if branch,let base=review.base {return try Git.checked(repo,["--literal-pathspecs","diff"]+options+[base,review.target,"--"]+paths,read:true)}
+        return try Git.checked(repo,["--literal-pathspecs","show","--format=","--diff-merges=first-parent"]+options+[review.target,"--"]+paths,read:true)
     }
 }
 

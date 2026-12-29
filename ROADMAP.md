@@ -1,3 +1,33 @@
+# Asternod — direction produit et benchmark des clients Git
+
+## Audit du 29 décembre 2026
+
+Le cœur doit rester local, rapide, natif et gratuit. Le but n’est pas d’ajouter toutes les fonctions des concurrents, mais de rendre les opérations fréquentes et risquées faciles à comprendre.
+
+| Référence | Ce qui est pratique | Asternod |
+| --- | --- | --- |
+| [GitKraken Desktop](https://help.gitkraken.com/gitkraken-desktop/interface/) | Graphe, WIP, panneaux simultanés, commandes contextuelles | Disposition unifiée déjà présente ; améliorer la visibilité selon le contexte et la navigation clavier. |
+| [Fork](https://fork.dev/) | Gestion des fichiers, historique par fichier, rebase visuel, reflog et conflits | Historique, récupération et éditeur de conflits texte dans le prochain lot ; rebase visuel à faire. |
+| [Tower](https://www.git-tower.com/features/undo/) | Récupération et undo/redo des opérations locales, comparaison et conflit explicite | Reflog/branche de secours en première étape ; journal de sécurité transactionnel avant tout Undo généralisé. |
+| [GitHub Desktop](https://docs.github.com/en/desktop/making-changes-in-a-branch/managing-worktrees-in-github-desktop) | Worktrees, raccourcis, switch et messages de commit simples | Liste de worktrees existante ; création sûre et profils de dépôts à développer. |
+| [Sourcetree](https://www.sourcetreeapp.com/) | Navigation par dépôt et recherche, Git Flow et sous-modules | Recherche des commits chargés et branches existante ; recherche globale et tags/remotes à développer. |
+| [GitKraken AI](https://help.gitkraken.com/gitkraken-desktop/gkd-gitkraken-ai/) | Titres de commits à partir du contenu indexé, choix du fournisseur | Assistant opt-in OpenAI/Ollama, aperçu modifiable avant requête, clés dans le Trousseau, aucun commit automatique. |
+
+### Ordre de livraison recommandé
+- P0 : précision des chemins Git (fichiers aux noms contenant des caractères glob), exactitude des renommages, sélection stable des stashes, gestion des états obsolètes et tests. Ne jamais modifier automatiquement un dépôt.
+- P1 : historique fichier (avec renommages), recherche, reflog et branche de récupération ; assistant de titre de commit opt-in. Vérifier la régression sur Intel et Apple Silicon.
+- P1 : éditeur guidé des conflits à trois entrées pour les fichiers texte UU/AA, choix de fichier complet, par bloc ou ligne, résultat modifiable en direct, vérification index/fichier et distinction merge/rebase. Les conflits binaires, ajout/suppression, renommage et modes différents restent à traiter séparément. Continuer/annuler restent séparés.
+- P2 : recherche profonde des commits, blame, comparaison de deux références arbitraires, filtrage/tri des fichiers, raccourcis et actions contextuelles. Ouvrir dans l’éditeur ou le terminal en un clic.
+- P2 : worktrees et groupes/favoris ; création locale sûre depuis une référence, aucun travail des agents déduit d'un nom de dossier. Cherry-pick/revert, amend explicite, tags/remotes.
+- P3 : rebase interactif et journal de récupération fiable (ne pas promettre un undo du remote). Notifications PR/CI en lecture puis intégrations facultatives. Réglages d’accessibilité, localisation anglaise et tests de charge sur gros dépôts.
+
+### Vérifications de qualité
+- Opérations Git sur dépôts fictifs : noms littéraux, fichiers renommés, changements externes pendant une confirmation, conflits, dépôt sans commit, worktrees, Git SHA-256, Git LFS/sous-modules, annulation exacte.
+- Interface : sélection/chargement au changement de dépôt, raccourcis, panneaux à petite/large fenêtre, contraste clair/sombre et navigation VoiceOver.
+- Performance : mesurer les rafraîchissements sur grands dépôts et éviter les commandes Git répétées ; limiter les aperçus volumineux et afficher l’état de chargement.
+- IA : désactivée initialement, clés privées uniquement dans le Trousseau, résumé des fichiers indexés par défaut, code optionnel et aperçu expurgé par l’utilisateur, aucune requête sans clic, aucune action Git confiée au modèle. Tester avec données synthétiques, sans réseau ni clé réelle.
+- Distribution : compilation et tests sur les deux architectures, licence MIT, canal Homebrew, signature et notarisation indépendantes du Mac App Store.
+
 # Asternod — comparaison fonctionnelle avec GitKraken Desktop
 État vérifié le 29 décembre 2026. Objectif : logiciel macOS local, indépendant et adapté aux workflows de développement modernes. Les fonctionnalités ci-dessous sont une comparaison de périmètre, pas une copie de l'interface ni une promesse de remplacement complet de GitKraken.
 
@@ -8,7 +38,7 @@
 - Stash complet : push incluant non-suivis, apply, pop. Worktrees : liste et ouverture, pas encore création/suppression.
 - Historique : graphe DAG fondé sur les parents réels, courbes et couleurs par voie, 250 commits par lot (5 000 maximum), recherche sur les commits chargés, branche active/toutes branches, refs, auteur/date/SHA, fichiers classés selon statut, nombre de lignes, comparaison par fichier, merge sur premier parent.
 - Modifications : séparation index/travail/conflits, diff unifié ou côte à côte, indexer/désindexer fichier entier, sélection par bloc ou ligne modifiée d'un fichier texte suivi. Écarter une sélection nécessite une confirmation; vérification exacte du diff avant exécution. Abandon de fichier entier sécurisé, Corbeille macOS pour non-suivis ; explications binaires et classification des caches. Les fichiers nouveaux/supprimés, renommages, binaires, changements de mode, encodages non représentables et certains diffs spéciaux restent traités au niveau fichier.
-- Conflits : détectés, résolution dans éditeur externe, indexation, continuer/annuler. Pas encore d'éditeur de fusion interne.
+- Conflits : détectés, résolution dans éditeur externe, indexation, continuer/annuler. (État historique 0.9 : pas encore d’éditeur interne ; ajouté dans 0.9.4 pour les conflits texte compatibles.)
 - Thèmes système, clair et sombre, raccourcis, accès barre des menus, journal de sortie. Espace unifié branches/graphe/fichiers, panneaux redimensionnables persistants, mode fichier agrandi.
 - Moteur Git local : conserve Git config et hooks du dépôt, ne désactive ni signature ni authentification de l'utilisateur ; aucune opération d'écriture automatique.
 
