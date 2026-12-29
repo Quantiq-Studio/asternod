@@ -189,6 +189,9 @@ struct GitSnapshot: Equatable, Sendable {
                 else{s.upstream="";s.ahead=0;s.behind=0}
             }
         }
+        if refOIDs["refs/stash"] != nil {
+            s.stashes=Git.read(repo,["stash","list","--format=%gd%x09%H%x09%gs"]).trimmed.split(separator:"\n").compactMap{l in let p=l.split(separator:"\t",maxSplits:2,omittingEmptySubsequences:false); return p.count == 3 ? GitStash(ref:String(p[0]),message:String(p[2]),oid:String(p[1])) : nil }
+        }
         let wt=Git.read(repo,["worktree","list","--porcelain","-z"]).text
         var path="", b=""
         for field in wt.split(separator:"\0",omittingEmptySubsequences:false) {
