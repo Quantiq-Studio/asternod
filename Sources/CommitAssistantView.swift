@@ -1,31 +1,65 @@
 import SwiftUI
 
+// Each hosted provider owns a separate, ephemeral key draft. Recreating this view
+// when the provider changes prevents saving an OpenAI draft under Claude (or vice versa).
+private struct HostedCommitAISettings:View {
+    let provider:CommitAIProvider
+    @Binding var model:String
+    @State private var key=""
+    @State private var saved=false
+    @State private var notice=""
+    private var name:String{provider.keyName ?? "API"}
+    var body:some View {
+        Group {
+            TextField("Modèle "+name,text:$model).onAppear{refresh()}
+            SecureField("Clé API "+name,text:$key)
+            HStack{
+                Text(saved ? "Clé dans le Trousseau":"Aucune clé enregistrée").foregroundStyle(.secondary)
+                Spacer()
+                Button("Enregistrer"){
+                    do{try CommitAIKeychain.save(key,for:provider);key="";saved=true;notice="Clé enregistrée."}
+                    catch{notice=error.localizedDescription}
+                }.disabled(key.isEmpty)
+                Button("Retirer"){
+                    do{try CommitAIKeychain.remove(for:provider);saved=false;key="";notice="Clé retirée."}
+                    catch{notice=error.localizedDescription}
+                }.disabled(!saved)
+            }
+            if provider == .claude{
+                Text("Haiku est sélectionné par défaut pour une génération rapide et économique ; saisissez un autre identifiant de modèle Claude si nécessaire.").font(.caption).foregroundStyle(.secondary)
+                Link("Gérer mes clés API Claude",destination:URL(string:"https://platform.claude.com/settings/keys")!)
+                Link("Consulter les modèles Claude",destination:URL(string:"https://platform.claude.com/docs/fr/models/overview")!)
+                Text("La Console Claude et l’abonnement Claude sont distincts. L’API utilise les crédits ou la facturation de votre compte Anthropic. Aucun abonnement Asternod.").font(.caption).foregroundStyle(.secondary)
+            }else{
+                Link("Gérer mes clés API et ma facturation OpenAI",destination:URL(string:"https://platform.openai.com/api-keys")!)
+                Text("L’API est facturée séparément de ChatGPT. Aucun abonnement Asternod.").font(.caption).foregroundStyle(.secondary)
+            }
+            if !notice.isEmpty{Text(notice).font(.caption).foregroundStyle(.secondary)}
+        }
+    }
+    private func refresh(){saved=CommitAIKeychain.exists(for:provider)}
+}
 struct CommitAISettings:View {
     @AppStorage("commitAIProvider") private var provider:CommitAIProvider = .off
     @AppStorage("commitAIOpenAIModel") private var openAIModel="gpt-6.1-terra"
     @AppStorage("commitAIOllamaModel") private var ollamaModel=""
+    @AppStorage("commitAIClaudeModel") private var claudeModel=CommitAIProvider.defaultClaudeModel
     @AppStorage("commitAILanguage") private var language="English"
     @AppStorage("commitAIConventional") private var conventional=true
     @AppStorage("commitAIDirective") private var directive=""
-    @State private var key=""
-    @State private var saved=false
-    @State private var notice=""
     var body:some View {
         Form{
             Section("Fournisseur"){
                 Picker("Assistant de commit",selection:$provider){ForEach(CommitAIProvider.allCases){p in Text(p.title).tag(p)}}
                 if provider == .openAI{
-                    TextField("Modèle OpenAI",text:$openAIModel)
-                    SecureField("Clé API OpenAI",text:$key)
-                    HStack{Text(saved ? "Clé dans le Trousseau":"Aucune clé enregistrée").foregroundStyle(.secondary);Spacer();Button("Enregistrer"){do{try CommitAIKeychain.save(key);key="";saved=true;notice="Clé enregistrée."}catch{notice=error.localizedDescription}}.disabled(key.isEmpty);Button("Retirer"){do{try CommitAIKeychain.remove();saved=false;key="";notice="Clé retirée."}catch{notice=error.localizedDescription}}.disabled(!saved)}
-                    Link("Gérer mes clés API et ma facturation OpenAI",destination:URL(string:"https://platform.openai.com/api-keys")!)
-                    Text("L’API est facturée séparément de ChatGPT. Aucun abonnement Asternod.").font(.caption).foregroundStyle(.secondary)
+                    HostedCommitAISettings(provider:.openAI,model:$openAIModel).id(CommitAIProvider.openAI)
+                }else if provider == .claude{
+                    HostedCommitAISettings(provider:.claude,model:$claudeModel).id(CommitAIProvider.claude)
                 }else if provider == .ollama{
                     TextField("Nom du modèle installé",text:$ollamaModel,prompt:Text("ex. qwen3:8b"))
                     Text("Serveur 127.0.0.1:11434. Installez un modèle local et désactivez les fonctionnalités cloud d’Ollama si vous exigez un traitement entièrement local. Asternod ne télécharge aucun modèle.").font(.caption).foregroundStyle(.secondary)
                     Link("Configuration Ollama",destination:URL(string:"https://docs.ollama.com/faq")!)
                 }
-                if !notice.isEmpty{Text(notice).font(.caption).foregroundStyle(.secondary)}
             }
             Section("Message de commit"){
                 Picker("Langue",selection:$language){Text("Anglais").tag("English");Text("Français").tag("Français")}
@@ -33,7 +67,7 @@ struct CommitAISettings:View {
                 namingGuidelines
                 Text("L’assistant analyse le vrai diff des changements indexés pour proposer un titre et une description facultative. Aucune description à rédiger. Vous relisez les données transmises avant chaque requête ; aucun commit automatique.").font(.caption).foregroundStyle(.secondary)
             }
-        }.formStyle(.grouped).onAppear{saved=CommitAIKeychain.exists()}
+        }.formStyle(.grouped)
     }
     private var namingGuidelines:some View {
         VStack(alignment:.leading,spacing:8){
@@ -70,6 +104,7 @@ struct CommitAssistantView:View {
     @AppStorage("commitAIProvider") private var provider:CommitAIProvider = .off
     @AppStorage("commitAIOpenAIModel") private var openAIModel="gpt-6.1-terra"
     @AppStorage("commitAIOllamaModel") private var ollamaModel=""
+    @AppStorage("commitAIClaudeModel") private var claudeModel=CommitAIProvider.defaultClaudeModel
     @AppStorage("commitAILanguage") private var language="English"
     @AppStorage("commitAIConventional") private var conventional=true
     @AppStorage("commitAIDirective") private var directive=""
@@ -83,7 +118,9 @@ struct CommitAssistantView:View {
     @State private var hasSuggestion=false
     @State private var error=""
     @State private var showDirective=true
-    private var model:String{provider == .openAI ? openAIModel:ollamaModel}
+    private var model:String{
+        switch provider{case .openAI:return openAIModel;case .claude:return claudeModel;case .ollama:return ollamaModel;case .off:return ""}
+    }
     var body:some View {
         VStack(alignment:.leading,spacing:12){
             header

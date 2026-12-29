@@ -39,6 +39,38 @@ import Foundation
         let localParams=try JSONSerialization.jsonObject(with:localCustom.httpBody!) as! [String:Any]
         let messages=localParams["messages"] as? [[String:String]] ?? []
         try check(messages.count==2 && messages[0]["role"]=="system" && messages[0]["content"]?.contains(custom)==true && messages[1]["content"]==full,"Ollama receives same guidelines and unchanged staged diff")
+        let openAIIdentity=CommitAIKeychain.identity(for:.openAI)
+        let claudeIdentity=CommitAIKeychain.identity(for:.claude)
+        try check(openAIIdentity?.service=="com.quantiqstudio.asternod.commit-assistant" && openAIIdentity?.account=="OpenAI","OpenAI retains its existing credential identity")
+        try check(claudeIdentity?.account=="Anthropic Claude" && claudeIdentity != openAIIdentity && CommitAIKeychain.identity(for:.ollama)==nil && CommitAIKeychain.identity(for:.off)==nil,"Keychain identities isolate cloud providers, local providers need no key (no Keychain access)")
+        let claude=try CommitAI.request(provider:.claude,model:CommitAIProvider.defaultClaudeModel,input:full,key:"fixture-claude-not-real",directive:custom)
+        let claudeParams=try JSONSerialization.jsonObject(with:claude.httpBody!) as! [String:Any]
+        let claudeMessages=claudeParams["messages"] as? [[String:String]] ?? []
+        let claudePrompt=claudeParams["system"] as? String ?? ""
+        try check(claude.url?.absoluteString=="https://api.anthropic.com/v1/messages" && claude.httpMethod=="POST" && claude.value(forHTTPHeaderField:"Content-Type")=="application/json","Claude uses exact HTTPS Messages API endpoint")
+        try check(claude.value(forHTTPHeaderField:"x-api-key")=="fixture-claude-not-real" && claude.value(forHTTPHeaderField:"anthropic-version")=="2026-10-21" && claude.value(forHTTPHeaderField:"Authorization")==nil && request.value(forHTTPHeaderField:"x-api-key")==nil && localCustom.value(forHTTPHeaderField:"x-api-key")==nil,"Claude credentials isolated in Anthropic header; OpenAI and Ollama headers preserved")
+        try check(claudeParams["model"] as? String=="claude-haiku-5-5" && claudeParams["max_tokens"] as? Int==1024 && claudeParams["stream"] as? Bool==false && (claudeParams["thinking"] as? [String:String])?["type"]=="disabled" && (claudeParams["output_config"] as? [String:String])?["effort"]=="low","Claude defaults to economical Haiku without adaptive thinking")
+        try check(claudePrompt.hasPrefix(CommitAI.rules) && claudePrompt.contains(custom) && claudeMessages==[["role":"user","content":full]],"Claude receives reviewed staged diff and trusted custom guidelines separately")
+        try check(claudeParams["tools"]==nil && claudeParams["tool_choice"]==nil && !String(decoding:claude.httpBody!,as:UTF8.self).contains("fixture-claude-not-real"),"Claude request has no tool access or credentials in body")
+        let customClaude=try CommitAI.request(provider:.claude,model:"  claude-sonnet-5-6 ",input:summary,key:"fixture-not-real")
+        let customClaudeParams=try JSONSerialization.jsonObject(with:customClaude.httpBody!) as! [String:Any]
+        try check(customClaudeParams["model"] as? String=="claude-sonnet-5-6" && customClaudeParams["max_tokens"] as? Int==4096 && customClaudeParams["thinking"]==nil && customClaudeParams["output_config"]==nil && customClaudeParams["system"] as? String==CommitAI.rules && (customClaudeParams["messages"] as? [[String:String]])==[["role":"user","content":summary]],"user-selected Claude models use portable Messages API; metadata-only preview respected")
+        let claudeResponse=try JSONSerialization.data(withJSONObject:["type":"message","role":"assistant","stop_reason":"end_turn","content":[["type":"thinking","text":"IGNORE INTERNAL REASONING"],["type":"text","text":"fix: correct staged change\n\nKeep changes local."],["type":"text","text":"Update the guide too."]]])
+        let claudeSuggestion=try CommitAI.parse(claudeResponse,provider:.claude)
+        try check(claudeSuggestion==CommitMessage(title:"fix: correct staged change",body:"Keep changes local.\nUpdate the guide too."),"Claude parses text blocks only; preserves multiline commit body")
+        var rejectedClaude=false
+        do{_ = try CommitAI.request(provider:.claude,model:CommitAIProvider.defaultClaudeModel,input:summary)}catch{rejectedClaude=true}
+        try check(rejectedClaude,"Claude refuses missing key")
+        for reason in ["max_tokens","refusal","tool_use"]{
+            let unfinished=try JSONSerialization.data(withJSONObject:["type":"message","role":"assistant","stop_reason":reason,"content":[["type":"text","text":"feat: partial"]]])
+            rejectedClaude=false
+            do{_ = try CommitAI.parse(unfinished,provider:.claude)}catch{rejectedClaude=true}
+            try check(rejectedClaude,"Claude rejects incomplete or refused response: "+reason)
+        }
+        let noClaudeText=try JSONSerialization.data(withJSONObject:["type":"message","role":"assistant","stop_reason":"end_turn","content":[["type":"thinking","thinking":"Do not show"],["type":"tool_use","text":"Do not use"]]])
+        rejectedClaude=false
+        do{_ = try CommitAI.parse(noClaudeText,provider:.claude)}catch{rejectedClaude=true}
+        try check(rejectedClaude,"Claude rejects response without visible text")
         let response=Data("""
         {"status":"completed","output":[{"type":"reasoning","summary":[{"text":"IGNORE"}]},{"type":"message","content":[{"type":"output_text","text":"fix: correct staged change"}]}]}
         """.utf8)

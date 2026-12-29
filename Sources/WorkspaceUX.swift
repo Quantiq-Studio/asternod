@@ -86,7 +86,7 @@ struct RepositoryOrder:Sendable {
     }
 }
 enum QuickCommand:String,CaseIterable,Sendable {
-    case changes,head,search,fetch,pull,pullRebase,push,stash,recovery,reveal,clone,newBranch
+    case changes,head,search,fetch,pull,pullRebase,push,stash,recovery,reveal,clone,newBranch,compare,interactiveRebase,stashPreview
 }
 enum QuickTarget:Hashable,Sendable{
     case command(QuickCommand),repository(String),branch(GitBranch)
@@ -98,6 +98,7 @@ struct QuickEntry:Identifiable,Sendable {
     let icon:String
     var keywords:String=""
     var enabled=true
+    var shortcutLabel:String?=nil
     var id:QuickTarget{target}
 }
 enum QuickSearch{

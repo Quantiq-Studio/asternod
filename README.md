@@ -72,11 +72,18 @@ Ouvrir la roue dentée ou ⌘,. Six onglets : Général, Apparence, Historique, 
 
 ⌘K ouvre les actions rapides : recherchez un dépôt, une branche à comparer ou une commande Git. Les favoris et dépôts récemment ouverts sont mémorisés localement. Un brouillon de commit reste disponible pendant les changements de dépôt au sein de la session. Le bandeau Git décrit le dernier état distant connu (Fetch l’actualise), le filtre des modifications est uniquement visuel et le bouton HEAD retrouve le commit courant.
 
+## Outils Git avancés
+
+- Le rebase interactif s’ouvre depuis l’historique, les branches, les actions rapides ou le menu. Choisissez une base, réordonnez les commits et conservez, fusionnez (squash/fixup) ou retirez-les. Un arbre de travail propre est requis, une branche de secours locale est créée avant toute réécriture, et les plages avec des commits de fusion sont refusées. En cas de conflit, reprendre via le flux normal ou annuler. Aucun push automatique.
+- Dans Stash, sélectionnez une entrée pour examiner ses changements indexés, non indexés et fichiers non suivis avant d’appliquer ou retirer le stash.
+- Comparez deux références Git (branches, tags et SHA) dans un outil en lecture seule ; inverser la comparaison ne modifie pas les références, l’index ni les fichiers.
+- Réglages → Raccourcis pour voir ou modifier les combinaisons. Les raccourcis réservés et doublons sont refusés ; les indications contextuelles suivent vos réglages.
+
 ## Assistant de message de commit (optionnel)
 
-Réglages → IA : choisir OpenAI (API et sa propre clé, enregistrée dans le Trousseau macOS) ou un modèle Ollama installé sur le serveur local. La plateforme API OpenAI est distincte de l’abonnement ChatGPT. Vous pouvez enregistrer une consigne personnalisée de nommage dans Réglages → IA (langue, conventions, préfixes, etc.). Elle complète le diff indexé et est visible dans l’aperçu avant chaque envoi. L’assistant est désactivé par défaut ; aucun abonnement Asternod, aucune requête en arrière-plan.
+Réglages → IA : choisir OpenAI, Claude (API Anthropic, clé distincte dans le Trousseau macOS) ou un modèle Ollama installé sur le serveur local. Les API OpenAI et Anthropic sont distinctes des abonnements ChatGPT et Claude. Vous pouvez enregistrer une consigne personnalisée de nommage dans Réglages → IA (langue, conventions, préfixes, etc.). Elle complète le diff indexé et est visible dans l’aperçu avant chaque envoi. L’assistant est désactivé par défaut ; aucun abonnement Asternod, aucune requête en arrière-plan.
 
-Dans le panneau Commit, le bouton ✨ ouvre l’aperçu modifiable de la requête. Le diff réel des fichiers indexés sert par défaut à générer le titre et sa description facultative, sans description à saisir. Désactivez son inclusion pour ne transmettre que les noms/statistiques ; vérifiez et retirez les données confidentielles avant l’envoi. OpenAI reçoit la requête directement (stockage de la réponse désactivé dans la demande, politique fournisseur applicable) ; Ollama reçoit la requête sur 127.0.0.1, choisissez un modèle local et désactivez le cloud si nécessaire. Le résultat est un titre et une description modifiables ; vous restez seul responsable de la validation du commit.
+Dans le panneau Commit, le bouton ✨ ouvre l’aperçu modifiable de la requête. Le diff réel des fichiers indexés sert par défaut à générer le titre et sa description facultative, sans description à saisir. Désactivez son inclusion pour ne transmettre que les noms/statistiques ; vérifiez et retirez les données confidentielles avant l’envoi. OpenAI reçoit la requête directement (stockage désactivé dans la demande, politique fournisseur applicable) ; Claude reçoit la requête directement via Anthropic et selon sa politique applicable ; Ollama reçoit la requête sur 127.0.0.1, choisissez un modèle local et désactivez le cloud si nécessaire. Le résultat est un titre et une description modifiables ; vous restez seul responsable de la validation du commit.
 
 ## Récupération et historique des fichiers
 

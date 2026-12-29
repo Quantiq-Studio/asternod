@@ -1,0 +1,103 @@
+import SwiftUI
+
+extension ShortcutBinding {
+    var keyboardShortcut:KeyboardShortcut? {
+        guard enabled,let character=key.first else{return nil}
+        let modifiers:EventModifiers
+        switch modifier{
+        case .command:modifiers = .command
+        case .commandShift:modifiers = [.command,.shift]
+        case .commandOption:modifiers = [.command,.option]
+        case .commandOptionShift:modifiers = [.command,.option,.shift]
+        }
+        return KeyboardShortcut(KeyEquivalent(character),modifiers:modifiers)
+    }
+}
+struct ShortcutKeycap:View {
+    let label:String
+    var body:some View {
+        if label != "—" && !label.isEmpty{
+            Text(label).font(.system(size:10,weight:.medium,design:.monospaced)).foregroundStyle(.secondary)
+                .padding(.horizontal,5).padding(.vertical,3)
+                .background(.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:4))
+        }
+    }
+}
+struct ShortcutSettingsView:View {
+    @AppStorage(ShortcutConfiguration.storageKey) private var raw=""
+    @State private var selected:ShortcutAction?
+    @State private var proposed=ShortcutBinding(key:"k")
+    private var configuration:ShortcutConfiguration{ShortcutConfiguration(raw:raw)}
+    var body:some View {
+        Form{
+            Section{
+                Text("Adaptez les raccourcis à votre façon de travailler. Les changements s’appliquent immédiatement. Une combinaison déjà prise est refusée pour éviter les conflits.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Navigation"){
+                ForEach(Array(ShortcutAction.allCases.prefix(8))){row($0)}
+            }
+            Section("Dépôts et Git"){
+                ForEach(Array(ShortcutAction.allCases.suffix(3))){row($0)}
+            }
+            Section("Raccourcis système et contextuels"){
+                fixed("Réglages","⌘,")
+                fixed("Quitter Asternod","⌘Q")
+                fixed("Fermer une fenêtre","⌘W")
+                fixed("Fermer ou annuler un dialogue","Échap")
+                fixed("Naviguer dans les actions rapides","↑ ↓")
+                fixed("Ouvrir l’action sélectionnée","↵")
+                Text("Ces raccourcis suivent les conventions macOS ou sont propres au dialogue actif. Ils restent fixes.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section{
+                Button("Rétablir les raccourcis par défaut"){raw=""}
+                    .disabled(raw.isEmpty)
+            }
+        }.formStyle(.grouped)
+            .sheet(item:$selected){action in editSheet(action)}
+    }
+    private func row(_ action:ShortcutAction)->some View {
+        HStack(spacing:8){
+            VStack(alignment:.leading,spacing:3){
+                Text(action.title).font(.subheadline.weight(.medium))
+                Text(action.explanation).font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength:12)
+            ShortcutKeycap(label:configuration.binding(action).label)
+            if !configuration.binding(action).enabled{Text("Désactivé").font(.caption).foregroundStyle(.secondary)}
+            Button("Modifier"){proposed=configuration.binding(action);selected=action}.buttonStyle(.borderless)
+        }.padding(.vertical,3)
+    }
+    private func fixed(_ title:String,_ keys:String)->some View{
+        HStack{Text(title).font(.caption);Spacer();ShortcutKeycap(label:keys);Image(systemName:"lock").font(.caption2).foregroundStyle(.tertiary)}
+    }
+    private func editSheet(_ action:ShortcutAction)->some View{
+        VStack(alignment:.leading,spacing:14){
+            VStack(alignment:.leading,spacing:5){
+                Text(action.title).font(.title2.weight(.semibold))
+                Text(action.explanation).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Toggle("Activer ce raccourci",isOn:$proposed.enabled)
+            HStack{
+                Picker("Modificateurs",selection:$proposed.modifier){
+                    ForEach(ShortcutModifier.allCases){m in Text(m.label).tag(m)}
+                }.frame(maxWidth:200)
+                Picker("Touche",selection:$proposed.key){
+                    ForEach(ShortcutConfiguration.allowedKeys,id:\.self){k in Text(k.uppercased()).tag(k)}
+                }.frame(maxWidth:140)
+            }.disabled(!proposed.enabled)
+            HStack{Text("Aperçu").font(.caption).foregroundStyle(.secondary);Spacer();ShortcutKeycap(label:proposed.label)}
+            if let error=configuration.validationError(proposed,for:action){Label(error,systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange)}
+            Divider()
+            HStack{
+                Button("Par défaut"){proposed=action.defaultBinding}.buttonStyle(.borderless)
+                Spacer()
+                Button("Annuler"){selected=nil}
+                Button("Enregistrer"){
+                    var updated=configuration
+                    if (try? updated.set(proposed,for:action)) != nil{raw=updated.raw;selected=nil}
+                }.buttonStyle(.borderedProminent).disabled(configuration.validationError(proposed,for:action) != nil)
+            }
+        }.padding(20).frame(width:420)
+    }
+}

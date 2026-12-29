@@ -3,6 +3,7 @@ import SwiftUI
 struct QuickPalette:View {
     let entries:[QuickEntry]
     let accent:Color
+    let paletteShortcut:String
     let onPick:(QuickTarget)->Void
     @Environment(\.dismiss) private var dismiss
     @FocusState private var searchFocus:Bool
@@ -35,7 +36,7 @@ struct QuickPalette:View {
                 }
             }
             Divider()
-            HStack{Text("↑ ↓  Sélectionner").font(.caption);Text("↵  Exécuter / ouvrir").font(.caption);Spacer();Text("⌘K  Actions rapides").font(.caption)}
+            HStack{Text("↑ ↓  Sélectionner").font(.caption);Text("↵  Exécuter / ouvrir").font(.caption);Spacer();Text(paletteShortcut == "—" ? "Actions rapides":paletteShortcut+"  Actions rapides").font(.caption)}
                 .foregroundStyle(.secondary).padding(11)
         }.frame(width:580,height:440).tint(accent)
             .onAppear{selection=available.first?.id;searchFocus=true}
@@ -50,6 +51,7 @@ struct QuickPalette:View {
                 Text(entry.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
+            if let key=entry.shortcutLabel{ShortcutKeycap(label:key)}
             if selection==entry.id{Image(systemName:"return").foregroundStyle(.secondary).font(.caption)}
             else if !entry.enabled{Image(systemName:"lock").foregroundStyle(.tertiary).font(.caption)}
         }.padding(8).frame(maxWidth:.infinity,alignment:.leading).background(selection==entry.id ? accent.opacity(0.13):Color.clear,in:RoundedRectangle(cornerRadius:7)).contentShape(Rectangle())

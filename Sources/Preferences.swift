@@ -10,7 +10,7 @@ enum AsternodPreferences {
         "arborGeneratedGroup":true,"autoOpenReviewFile":false,
         "diffFontSize":11.0,"diffSideBySide":false,"partialCompareMode":false,"diffLineNumbers":true,
         "arborLocalRefresh":15,"arborSummaryRefresh":60,"arborEditor":"system","arborGitExecutable":"automatic","arborMenuBarExtra":true,
-        "commitAIProvider":"off","commitAIOpenAIModel":"gpt-6.1-terra","commitAIOllamaModel":"","commitAILanguage":"English","commitAIConventional":true,"commitAIDirective":""
+        "commitAIProvider":"off","commitAIOpenAIModel":"gpt-6.1-terra","commitAIOllamaModel":"","commitAILanguage":"English","commitAIConventional":true,"commitAIDirective":"","commitAIClaudeModel":"claude-haiku-5-5","asternodShortcutsV1":""
     ]
     static func reset(in defaults:UserDefaults = .standard) {
         for (key,value) in defaultValues {defaults.set(value,forKey:key)}

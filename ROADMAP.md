@@ -1,5 +1,9 @@
 # Asternod — direction produit et benchmark des clients Git
 
+## Mise à jour 0.9.8 — outils avancés et personnalisation
+- Rebase interactif linéaire et branche de secours, aperçu des stashes, comparaison arbitraire en lecture seule ; raccourcis personnalisables et Claude.
+- Restent à explorer : reword interactif, conservation des merges complexes, cherry-pick/revert, worktrees en création et vues de blame sans mutation implicite.
+
 ## Mise à jour 0.9.7 — navigation et clarté
 - Palette de commandes clavier, favoris et récents, brouillons par dépôt durant la session, indication distincte de l’état distant, filtre des fichiers sans modification de l’index.
 - Pistes suivantes : stash visuel, comparaison arbitraire de références, cherry-pick/revert avec gardes, worktrees en création et rebase interactif.

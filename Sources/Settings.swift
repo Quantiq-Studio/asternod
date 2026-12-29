@@ -44,16 +44,18 @@ struct AsternodSettings:View {
     @AppStorage("arborSummaryRefresh") private var summaryRefresh=60
     @AppStorage("arborEditor") private var editor="system"
     @State private var resetConfirm=false
+    @AppStorage("asternodSettingsTab") private var settingsTab="general"
     private let green=Color(red:0.19,green:0.47,blue:0.38)
     var body:some View {
         VStack(spacing:0){
-            TabView{
-                general.tabItem{Label("Général",systemImage:"gearshape")}
-                appearance.tabItem{Label("Apparence",systemImage:"paintbrush")}
-                history.tabItem{Label("Historique",systemImage:"point.topleft.down.to.point.bottomright.curvepath")}
-                review.tabItem{Label("Diff et fichiers",systemImage:"doc.text.magnifyingglass")}
-                GitSetupView(store:store).tabItem{Label("Git",systemImage:"terminal")}
-                CommitAISettings().tabItem{Label("IA",systemImage:"sparkles")}
+            TabView(selection:$settingsTab){
+                general.tabItem{Label("Général",systemImage:"gearshape")}.tag("general")
+                appearance.tabItem{Label("Apparence",systemImage:"paintbrush")}.tag("appearance")
+                history.tabItem{Label("Historique",systemImage:"point.topleft.down.to.point.bottomright.curvepath")}.tag("history")
+                review.tabItem{Label("Diff et fichiers",systemImage:"doc.text.magnifyingglass")}.tag("review")
+                GitSetupView(store:store).tabItem{Label("Git",systemImage:"terminal")}.tag("git")
+                CommitAISettings().tabItem{Label("IA",systemImage:"sparkles")}.tag("ai")
+                ShortcutSettingsView().tabItem{Label("Raccourcis",systemImage:"keyboard")}.tag("shortcuts")
             }.padding(.horizontal,10).padding(.top,5)
             Divider()
             HStack(spacing:8){
@@ -62,7 +64,7 @@ struct AsternodSettings:View {
                 Spacer()
                 Button("Rétablir les réglages par défaut…"){resetConfirm=true}.font(.caption)
             }.padding(13).background(.bar)
-        }.frame(width:610,height:500).preferredColorScheme(theme=="light" ? .light:theme=="dark" ? .dark:nil).tint(Color(red:0.36,green:0.32,blue:0.79))
+        }.frame(width:700,height:540).preferredColorScheme(theme=="light" ? .light:theme=="dark" ? .dark:nil).tint(Color(red:0.36,green:0.32,blue:0.79))
             .alert("Rétablir les réglages ?",isPresented:$resetConfirm){Button("Annuler",role:.cancel){};Button("Rétablir"){AsternodPreferences.reset()}}message:{Text("Seules les préférences d’Asternod seront réinitialisées. Vos dépôts, branches, fichiers et configurations Git resteront intacts.")}
     }
     var general:some View{

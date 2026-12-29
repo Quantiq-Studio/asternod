@@ -1,3 +1,11 @@
+# Asternod 0.9.8 — advanced Git tools and personalization
+
+- Visual interactive rebase: choose a base, reorder commits, pick/squash/fixup/drop, validate a pinned plan, create a recovery branch, and resolve or abort conflicts using the existing workflow. Linear histories only; no automatic push.
+- Immutable stash preview with staged, unstaged and untracked layers, literal per-file diffs, renames and binary indicators. Existing guarded apply/pop remains explicit.
+- Read-only two-reference comparison (branches, tags, commits) with both SHAs pinned, ahead/behind, file status and diffs; swap direction without checking out.
+- Claude via the Anthropic API, isolated API key in macOS Keychain, configurable model and explicit reviewed request. OpenAI and local Ollama remain available.
+- Configurable keyboard shortcuts with collision detection, persistent local settings, and contextual key hints.
+
 # Asternod 0.9.7 — workspace navigation and sync clarity
 
 - Native quick actions (⌘K) to search repositories, branches and commands; favorite and recent repositories persist locally. Draft commit text is preserved while switching between repositories in the same session.
