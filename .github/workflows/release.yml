@@ -1,0 +1,81 @@
+name: Notarized macOS beta
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: notarized-release
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: ./scripts/test.sh && ./build.sh
+  notarize:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    environment: macos-release
+    permissions:
+      contents: write
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Sign, notarize and publish verified archive
+        shell: bash
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${APPLE_CERTIFICATE_BASE64:?Missing dedicated company Developer ID certificate}"
+          : "${APPLE_CERTIFICATE_PASSWORD:?Missing certificate password}"
+          : "${APPLE_SIGN_IDENTITY:?Missing Developer ID signing identity}"
+          : "${APPLE_TEAM_ID:?Missing company Apple team ID}"
+          : "${APPLE_NOTARY_KEY_BASE64:?Missing dedicated notarization API key}"
+          : "${APPLE_NOTARY_KEY_ID:?Missing notarization key ID}"
+          : "${APPLE_NOTARY_ISSUER:?Missing notarization issuer}"
+          WORK=$(mktemp -d)
+          KEYCHAIN="$WORK/release.keychain-db"
+          trap 'security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
+          PASS=$(openssl rand -hex 32)
+          echo "::add-mask::$PASS"
+          security create-keychain -p "$PASS" "$KEYCHAIN"
+          security set-keychain-settings -lut 7200 "$KEYCHAIN"
+          security unlock-keychain -p "$PASS" "$KEYCHAIN"
+          security default-keychain -s "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+          umask 077
+          printf '%s' "$APPLE_CERTIFICATE_BASE64" | base64 -D > "$WORK/certificate.p12"
+          printf '%s' "$APPLE_NOTARY_KEY_BASE64" | base64 -D > "$WORK/notary.p8"
+          security import "$WORK/certificate.p12" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$KEYCHAIN"
+          security find-identity -v -p codesigning "$KEYCHAIN" | grep -F "$APPLE_SIGN_IDENTITY"
+          xcrun notarytool store-credentials asternod-ci --keychain "$KEYCHAIN" --key "$WORK/notary.p8" --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER"
+          export ASTERNOD_SIGN_IDENTITY="$APPLE_SIGN_IDENTITY" ASTERNOD_NOTARY_PROFILE=asternod-ci
+          export ASTERNOD_BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+          ./scripts/package-release.sh
+          /usr/bin/codesign -dv --verbose=4 build/Asternod.app 2>&1 | grep -Fx "TeamIdentifier=$APPLE_TEAM_ID"
+          VERSION=$(cat VERSION)
+          ZIP="Asternod-$VERSION-macos-universal.zip"
+          TAG="v$VERSION"
+          # Never replace an existing release or tag.
+          if gh release view "$TAG" >/dev/null 2>&1 || gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo 'Release/tag already exists. Stop rather than overwrite.' >&2
+            exit 1
+          fi
+          gh release create "$TAG" "dist/$ZIP" "dist/$ZIP.sha256" --target "$GITHUB_SHA" --title "Asternod $VERSION beta" --notes-file CHANGELOG.md --prerelease
+          printf 'Verified release %s; update official tap with the published SHA-256.\n' "$TAG" >> "$GITHUB_STEP_SUMMARY"
