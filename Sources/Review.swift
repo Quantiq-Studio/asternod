@@ -15,6 +15,7 @@ struct ReviewStat:Sendable {let adds:Int?;let deletes:Int?;let binary:Bool}
 struct ReviewResult:Sendable {
     let files:[ReviewFile];let base:String?;let target:String
     var ahead=0;var behind=0
+    var messageBody:String=""
     var added:Int{files.compactMap(\.additions).reduce(0,+)}
     var deleted:Int{files.compactMap(\.deletions).reduce(0,+)}
 }
@@ -55,7 +56,8 @@ enum GitReview {
         let args=["show","--format=","--diff-merges=first-parent","--no-ext-diff","--no-textconv","--color=never","--find-renames"]
         let names=try Git.checked(repo,args+["--name-status","-z",full,"--"],read:true)
         let stats=try Git.checked(repo,args+["--numstat","-z",full,"--"],read:true)
-        return ReviewResult(files:combine(names,stats),base:parent.ok ? parent.trimmed:nil,target:full)
+        let body=try Git.checked(repo,["show","-s","--format=%b",full,"--"],read:true).trimmingCharacters(in:.whitespacesAndNewlines)
+        return ReviewResult(files:combine(names,stats),base:parent.ok ? parent.trimmed:nil,target:full,messageBody:body)
     }
     static func branch(_ repo:String, _ branch:GitBranch)throws->ReviewResult {
         let ref=(branch.remote ? "refs/remotes/":"refs/heads/")+branch.name

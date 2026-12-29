@@ -6,6 +6,7 @@ struct CommitAISettings:View {
     @AppStorage("commitAIOllamaModel") private var ollamaModel=""
     @AppStorage("commitAILanguage") private var language="English"
     @AppStorage("commitAIConventional") private var conventional=true
+    @AppStorage("commitAIDirective") private var directive=""
     @State private var key=""
     @State private var saved=false
     @State private var notice=""
@@ -29,28 +30,59 @@ struct CommitAISettings:View {
             Section("Message de commit"){
                 Picker("Langue",selection:$language){Text("Anglais").tag("English");Text("Français").tag("Français")}
                 Toggle("Utiliser Conventional Commits",isOn:$conventional)
-                Text("L’assistant analyse le vrai diff des changements indexés pour proposer un titre. Aucune description à rédiger. Vous relisez les données transmises avant chaque requête ; aucun commit automatique.").font(.caption).foregroundStyle(.secondary)
+                namingGuidelines
+                Text("L’assistant analyse le vrai diff des changements indexés pour proposer un titre et une description facultative. Aucune description à rédiger. Vous relisez les données transmises avant chaque requête ; aucun commit automatique.").font(.caption).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped).onAppear{saved=CommitAIKeychain.exists()}
+    }
+    private var namingGuidelines:some View {
+        VStack(alignment:.leading,spacing:8){
+            HStack{
+                Text("Consigne personnalisée").font(.subheadline.weight(.semibold))
+                Spacer()
+                Button("Effacer"){directive=""}.buttonStyle(.borderless).disabled(directive.isEmpty)
+            }
+            Text("Appliquée à chaque génération. Elle peut préciser ou remplacer les réglages de langue et de format.").font(.caption).foregroundStyle(.secondary)
+            ZStack(alignment:.topLeading){
+                TextEditor(text:$directive).font(.body).scrollContentBackground(.hidden).padding(5)
+                    .frame(minHeight:90,maxHeight:120)
+                    .onChange(of:directive){_,new in
+                        if new.count>CommitAIInput.maxDirectiveCharacters{directive=String(new.prefix(CommitAIInput.maxDirectiveCharacters))}
+                    }
+                if directive.isEmpty{
+                    Text("Ex. : Préfixer par feat/fix/docs. Utiliser l’anglais et un verbe à l’impératif. Ajouter un identifiant Jira uniquement s’il figure dans les éléments analysés.")
+                        .font(.body).foregroundStyle(.tertiary).padding(10).allowsHitTesting(false)
+                }
+            }.background(.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:7))
+            HStack{
+                Text("Facultative · enregistrée automatiquement").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Text("\(directive.count) / \(CommitAIInput.maxDirectiveCharacters)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 struct CommitAssistantRequest:Identifiable {let id=UUID();let repo:String}
 struct CommitAssistantView:View {
     let request:CommitAssistantRequest
-    let onAccept:(String)->Void
+    let onAccept:(CommitMessage)->Void
     @Environment(\.dismiss) private var dismiss
     @AppStorage("commitAIProvider") private var provider:CommitAIProvider = .off
     @AppStorage("commitAIOpenAIModel") private var openAIModel="gpt-6.1-terra"
     @AppStorage("commitAIOllamaModel") private var ollamaModel=""
     @AppStorage("commitAILanguage") private var language="English"
     @AppStorage("commitAIConventional") private var conventional=true
+    @AppStorage("commitAIDirective") private var directive=""
     @State private var draft:CommitAIInput?
     @State private var preview=""
     @State private var includePatch=CommitAIInput.defaultIncludePatch
     @State private var loading=true
     @State private var busy=false
     @State private var suggestion=""
+    @State private var suggestionBody=""
+    @State private var hasSuggestion=false
     @State private var error=""
+    @State private var showDirective=true
     private var model:String{provider == .openAI ? openAIModel:ollamaModel}
     var body:some View {
         VStack(alignment:.leading,spacing:12){
@@ -58,17 +90,25 @@ struct CommitAssistantView:View {
             if loading{ProgressView("Lecture de l’index…").frame(maxWidth:.infinity,maxHeight:.infinity)}
             else if let draft{
                 payload(draft)
-                if !suggestion.isEmpty{VStack(alignment:.leading,spacing:6){Text("Proposition modifiable").font(.caption.weight(.semibold));TextField("Titre",text:$suggestion).textFieldStyle(.roundedBorder)}}
+                if hasSuggestion{suggestedMessage}
             }
             if !error.isEmpty{Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)}
             Divider()
             actions
-        }.padding(18).frame(width:700,height:560).interactiveDismissDisabled(busy).task{
+        }.padding(18).frame(width:720,height:640).interactiveDismissDisabled(busy).task{
             let repo=request.repo
             let result=await Task.detached(priority:.utility){Result{try CommitAIInput.load(repo)}}.value
             loading=false
             switch result{case .success(let value):draft=value;preview=value.preview(includePatch:includePatch,language:language,conventional:conventional)
             case .failure(let e):error=e.localizedDescription}
+        }
+    }
+    private var suggestedMessage:some View{
+        VStack(alignment:.leading,spacing:6){
+            Text("Message généré · modifiable").font(.caption.weight(.semibold))
+            TextField("Titre du commit",text:$suggestion).textFieldStyle(.roundedBorder)
+            Text("Description (facultative)").font(.caption).foregroundStyle(.secondary)
+            TextEditor(text:$suggestionBody).font(.body).scrollContentBackground(.hidden).padding(5).frame(height:82).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:7))
         }
     }
     private var header:some View{
@@ -81,8 +121,16 @@ struct CommitAssistantView:View {
     }
     private func payload(_ draft:CommitAIInput)->some View {
         VStack(alignment:.leading,spacing:9){
-            Toggle("Analyser le code modifié (diff indexé)",isOn:$includePatch).disabled(busy).onChange(of:includePatch){_,new in preview=draft.preview(includePatch:new,language:language,conventional:conventional);suggestion=""}
-            Text("Le titre sera généré à partir de tes changements indexés ci-dessous, sans description à saisir. Tu peux expurger le code confidentiel ou désactiver son inclusion avant l’envoi.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Analyser le code modifié (diff indexé)",isOn:$includePatch).disabled(busy).onChange(of:includePatch){_,new in preview=draft.preview(includePatch:new,language:language,conventional:conventional);suggestion="";suggestionBody="";hasSuggestion=false}
+            Text("Le message sera généré à partir de tes changements indexés ci-dessous, sans description à saisir. Tu peux expurger le code confidentiel ou désactiver son inclusion avant l’envoi.").font(.caption).foregroundStyle(.secondary)
+            if !CommitAIInput.directive(directive).isEmpty{
+                DisclosureGroup("Consigne personnalisée appliquée",isExpanded:$showDirective){
+                    ScrollView{
+                        Text(CommitAIInput.directive(directive)).font(.caption).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+                    }.frame(maxHeight:95)
+                    Text("Incluse dans la requête ; modifiable dans Réglages → IA.").font(.caption2).foregroundStyle(.secondary)
+                }.font(.caption).padding(7).background(.primary.opacity(0.04),in:RoundedRectangle(cornerRadius:6))
+            }
             TextEditor(text:$preview).font(.system(.caption,design:.monospaced)).scrollContentBackground(.hidden).padding(7).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:7)).disabled(busy)
             HStack{Text("Destination : "+(provider.endpoint.isEmpty ? "aucune":provider.endpoint)).font(.caption2).foregroundStyle(.secondary);Spacer();Text("\(preview.count) / 20 000 caractères").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)}
         }
@@ -93,21 +141,22 @@ struct CommitAssistantView:View {
             Spacer()
             Button("Fermer"){dismiss()}.disabled(busy)
             Button("Générer via "+provider.title){generate()}.disabled(loading || busy || draft==nil || provider == .off || model.isEmpty || preview.isEmpty || preview.count>CommitAIInput.maxCharacters)
-            Button("Utiliser le titre"){accept()}.buttonStyle(.borderedProminent).disabled(busy || suggestion.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+            Button("Utiliser le message"){accept()}.buttonStyle(.borderedProminent).disabled(busy || !hasSuggestion || !CommitMessage(title:suggestion,body:suggestionBody).isValid)
         }
     }
     private func generate(){
-        let choice=provider,selectedModel=model,input=preview
+        let choice=provider,selectedModel=model,input=preview,custom=CommitAIInput.directive(directive)
         busy=true;error=""
         Task{
-            do{suggestion=try await CommitAI.generate(provider:choice,model:selectedModel,input:input)}
+            do{let message=try await CommitAI.generate(provider:choice,model:selectedModel,input:input,directive:custom);suggestion=message.title;suggestionBody=message.body;hasSuggestion=true}
             catch{self.error=error.localizedDescription}
             busy=false
         }
     }
     private func accept(){
         guard let draft else{return}
-        let repo=request.repo,value=suggestion.trimmingCharacters(in:.whitespacesAndNewlines)
+        let repo=request.repo,value=CommitMessage(title:suggestion,body:suggestionBody)
+        guard value.isValid else{return}
         busy=true
         Task{
             let current=await Task.detached(priority:.utility){(try? draft.stillCurrent(repo)) == true}.value

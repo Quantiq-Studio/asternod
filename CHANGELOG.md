@@ -1,3 +1,8 @@
+# Asternod 0.9.6 — commit messages and naming guidelines
+
+- Separate required subject and optional multiline body, with editable AI-generated suggestions for both and descriptions visible in commit history.
+- Persistent custom commit naming guidelines in AI settings, with a visible pre-send preview. Both supported providers receive the guidelines separately from the actual staged changes; the default behavior is unchanged when empty.
+
 # Asternod 0.9.5 — merge workbench
 
 - Integrated conflict workbench: file and block navigator, aligned side-by-side changes, real unambiguous source line numbers, context, syntax coloring, and live active-block output with source provenance. Select individual lines in visual order, validate them, compare full versions, or edit the exact resulting file.

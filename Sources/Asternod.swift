@@ -462,7 +462,7 @@ struct Pending: Identifiable {
     func stage(_ f:GitFile){immediate(title:"Indexer \(f.path)",args:GitSafety.stageArgs(f),conflictStagePath:f.conflict ? f.path:nil)}
     func unstage(_ f:GitFile){immediate(title:"Désindexer \(f.path)",args:GitSafety.unstageArgs(f,unborn:snapshot?.head.isEmpty == true))}
     func stageAll(){guard snapshot?.conflicts==0 else{message="Résolvez les fichiers en conflit individuellement.";failed=true;return};proposal(title:"Tout indexer",detail:"Indexer toutes les modifications et les fichiers non suivis du dépôt, y compris les caches locaux visibles. Vérifiez la liste avant le commit.",args:["add","-A"],noOperation:false)}
-    func commit(_ input:String){let text=input.trimmingCharacters(in:.whitespacesAndNewlines);guard !text.isEmpty,let s=snapshot,s.files.contains(where:\.staged),s.conflicts==0,s.operation.isEmpty else{return};proposal(title:"Commit",detail:"Seuls les fichiers indexés seront inclus.\n\n"+text,args:["commit","-m",text])}
+    func commit(_ input:CommitMessage){guard input.isValid,let s=snapshot,s.files.contains(where:\.staged),s.conflicts==0,s.operation.isEmpty else{return};proposal(title:"Commit",detail:"Seuls les fichiers indexés seront inclus.\n\n"+input.text,args:input.arguments)}
     func applyPartial(file:GitFile,raw:String,selected:Set<Int>,action:PartialAction){
         guard let repo=selectedPathForPartial(),let s=snapshot,!busy,!selected.isEmpty,s.operation.isEmpty,!file.conflict,!file.untracked,file.oldPath==nil else{return}
         guard pending==nil else{return}
@@ -515,6 +515,7 @@ struct WorkspaceView:View {
     @State private var diff=""
     @State private var diffStaged=false
     @State private var commitText=""
+    @State private var commitBody=""
     @State private var newName=""
     @State private var stashName=""
     @State private var branchSearch=""
@@ -613,9 +614,9 @@ struct WorkspaceView:View {
         }.navigationTitle(store.name).tint(accent).preferredColorScheme(theme=="light" ? .light:theme=="dark" ? .dark:nil)
         .sheet(isPresented:$store.showClone){CloneRepositoryView(store:store)}
         .sheet(item:$assistantRequest){request in
-            CommitAssistantView(request:request,onAccept:{title in
+            CommitAssistantView(request:request,onAccept:{message in
                 guard store.selected==request.repo else{return}
-                commitText=title
+                commitText=message.title;commitBody=message.body
             })
         }
         .sheet(item:$timelineRequest){request in
@@ -647,9 +648,9 @@ struct WorkspaceView:View {
         }
          .onChange(of:focusDiff){_,new in if new{previousVisibility=visibility;visibility = .detailOnly}else{visibility=previousVisibility}}
         .onChange(of:tab){_,_ in if focusDiff{focusDiff=false};reviewFilter=nil}
-        .onChange(of:store.selected){_,_ in if conflictRequest != nil{closeConflict()};repoPicker=false;showDiff=false;reviewFilter=nil;graphToken=UUID();graphResult=nil;graphLoading=false;graphError="";graphLimit=pageSize;graphSearch="";graphCursor=0;graphTarget=nil;focusDiff=false;file=nil;diff="";lastDiffKey="";commitText="";selectedCommit=nil;selectedHistory=nil;commitReview=nil;selectedCommitFile=nil;commitPreview="";commitError="";selectedBranch=nil;branchReview=nil;branchFile=nil;branchPreview="";branchError="";tab = .changes}
+        .onChange(of:store.selected){_,_ in if conflictRequest != nil{closeConflict()};repoPicker=false;showDiff=false;reviewFilter=nil;graphToken=UUID();graphResult=nil;graphLoading=false;graphError="";graphLimit=pageSize;graphSearch="";graphCursor=0;graphTarget=nil;focusDiff=false;file=nil;diff="";lastDiffKey="";commitText="";commitBody="";selectedCommit=nil;selectedHistory=nil;commitReview=nil;selectedCommitFile=nil;commitPreview="";commitError="";selectedBranch=nil;branchReview=nil;branchFile=nil;branchPreview="";branchError="";tab = .changes}
         .onChange(of:store.refreshed){_,_ in if let f=file {if let updated=store.snapshot?.files.first(where:{$0.path==f.path}){if !f.staged && updated.staged && !updated.unstaged{diffStaged=true};if f.staged && !updated.staged && updated.unstaged{diffStaged=false};file=updated;loadDiff(updated)}else{file=nil;diff="";if tab == .changes{focusDiff=false;showDiff=false}}}}
-        .onChange(of:store.message){_,new in if new=="Commit : terminé."{commitText=""}}
+        .onChange(of:store.message){_,new in if new=="Commit : terminé."{commitText="";commitBody=""}}
         .onChange(of:store.snapshot?.history){_,_ in if graphResult != nil,!graphLoading{reloadGraph()}}
         .onChange(of:graphAll){_,_ in graphLimit=pageSize;reloadGraph()}
         .onChange(of:rawPageSize){_,_ in graphLimit=pageSize;reloadGraph()}
@@ -797,6 +798,12 @@ struct WorkspaceView:View {
                 VStack(alignment:.leading,spacing:7){
                     HStack{Label("Commit",systemImage:"point.topleft.down.to.point.bottomright.curvepath").font(.caption.weight(.semibold)).foregroundStyle(accent);Spacer();Button{let pb=NSPasteboard.general;pb.clearContents();pb.setString(commitReview?.target ?? hash,forType:.string)}label:{Label(row.shortSHA,systemImage:"doc.on.doc").font(.caption2.monospaced())}.buttonStyle(.borderless).help("Copier le SHA complet")}
                     Text(row.title).font(.system(size:14,weight:.semibold)).lineLimit(3).help(row.title)
+                    if let body=commitReview?.messageBody,!body.isEmpty{
+                        Text("Description").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        ScrollView{
+                            Text(body).font(.caption).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+                        }.frame(maxHeight:90)
+                    }
                     Text(row.author+" · "+row.date).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     if !row.refs.isEmpty{Text(row.refs.joined(separator:" · ")).font(.caption2.monospaced()).foregroundStyle(accent).lineLimit(2)}
                 }.padding(11)
@@ -899,6 +906,14 @@ struct WorkspaceView:View {
             ForEach(files){f in fileRow(f,staged:staged,stat:stats[f.path])}
         }
     }
+    private var commitMessageFields:some View{
+        VStack(alignment:.leading,spacing:5){
+            HStack{Text("Titre").font(.caption.weight(.semibold));Spacer();Text("\(commitText.count) car.").font(.caption2.monospacedDigit()).foregroundStyle(commitText.count>72 ? Color.orange:Color.secondary)}
+            TextField("Résumer les changements…",text:$commitText).textFieldStyle(.roundedBorder)
+            Text("Description (facultative)").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            TextEditor(text:$commitBody).font(.body).scrollContentBackground(.hidden).padding(5).frame(height:58).background(.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:8)).overlay(RoundedRectangle(cornerRadius:8).strokeBorder(.primary.opacity(0.09))).overlay(alignment:.topLeading){if commitBody.isEmpty{Text("Préciser le quoi et le pourquoi…").font(.caption).foregroundStyle(.tertiary).padding(9).allowsHitTesting(false)}}
+        }
+    }
     @ViewBuilder func workingList(_ s:GitSnapshot)->some View {
         let staged=s.files.filter(\.staged)
         let generated=generatedGroup ? s.files.filter{$0.untracked && GeneratedArtifact.detect($0.path) != nil}:[]
@@ -912,9 +927,9 @@ struct WorkspaceView:View {
                 if s.files.isEmpty {ContentUnavailableView("Aucune modification",systemImage:"checkmark.circle",description:Text("Votre arbre de travail est propre.")).frame(maxHeight:.infinity)}
                 else{ScrollView{LazyVStack(alignment:.leading,spacing:12){if !conflicts.isEmpty{fileGroup("EN CONFLIT",files:conflicts,staged:false,color:.red)};if !unstaged.isEmpty{fileGroup("À AJOUTER AU COMMIT",files:unstaged,staged:false,color:.orange,stats:workingStats)};if !staged.isEmpty{fileGroup("PRÊTS POUR LE COMMIT",files:staged,staged:true,color:successColor,stats:stagedStats)};if !generated.isEmpty{VStack(alignment:.leading,spacing:4){fileGroup("GÉNÉRÉS AUTOMATIQUEMENT",files:generated,staged:false,color:.secondary);Text("Caches locaux · généralement à ignorer ou à mettre à la Corbeille.").font(.caption2).foregroundStyle(.secondary).padding(.horizontal,8)} }}.padding(7)}}
                 Divider()
-                VStack(alignment:.leading,spacing:9){HStack{Text("Commit").font(.headline);Spacer();Button{if let repo=store.selected{assistantRequest=CommitAssistantRequest(repo:repo)}}label:{Image(systemName:"sparkles")}.buttonStyle(.borderless).help("Proposer un titre de commit avec l’IA").disabled(store.busy || staged.isEmpty || !s.operation.isEmpty || !conflicts.isEmpty);Badge(title:"\(staged.count) indexé(s)",color:successColor)}
-                    TextEditor(text:$commitText).font(.body).scrollContentBackground(.hidden).padding(7).frame(height:72).background(.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:8)).overlay(RoundedRectangle(cornerRadius:8).strokeBorder(.primary.opacity(0.09))).overlay(alignment:.topLeading){if commitText.isEmpty{Text("Décrivez vos modifications…").foregroundStyle(.tertiary).padding(12).allowsHitTesting(false)}}
-                    Button{store.commit(commitText)}label:{HStack{Image(systemName:"checkmark.circle");Text("Créer le commit");Spacer();Text("\(staged.count) fichier(s)").font(.caption)}}.buttonStyle(.borderedProminent).controlSize(.large).disabled(store.busy || commitText.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || staged.isEmpty || !s.operation.isEmpty || !conflicts.isEmpty)
+                VStack(alignment:.leading,spacing:9){HStack{Text("Commit").font(.headline);Spacer();Button{if let repo=store.selected{assistantRequest=CommitAssistantRequest(repo:repo)}}label:{Image(systemName:"sparkles")}.buttonStyle(.borderless).help("Proposer un message de commit avec l’IA").disabled(store.busy || staged.isEmpty || !s.operation.isEmpty || !conflicts.isEmpty);Badge(title:"\(staged.count) indexé(s)",color:successColor)}
+                    commitMessageFields
+                    Button{store.commit(CommitMessage(title:commitText,body:commitBody))}label:{HStack{Image(systemName:"checkmark.circle");Text("Créer le commit");Spacer();Text("\(staged.count) fichier(s)").font(.caption)}}.buttonStyle(.borderedProminent).controlSize(.large).disabled(store.busy || !CommitMessage(title:commitText,body:commitBody).isValid || staged.isEmpty || !s.operation.isEmpty || !conflicts.isEmpty)
                     Text("Seuls les fichiers indexés seront inclus.").font(.caption2).foregroundStyle(.secondary)
                 }.padding(11).background(.bar)
             }.frame(maxWidth:.infinity,maxHeight:.infinity)

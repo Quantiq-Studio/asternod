@@ -27,15 +27,36 @@ import Foundation
         let params=try JSONSerialization.jsonObject(with:request.httpBody!) as! [String:Any]
         try check(request.url?.host=="api.openai.com" && request.url?.scheme=="https" && request.httpMethod=="POST" && params["store"] as? Bool==false && params["tools"]==nil,"OpenAI fixed endpoint, no tool access, storage disabled")
         try check(request.value(forHTTPHeaderField:"Authorization")=="Bearer fixture-key-not-real" && params["input"] as? String==summary,"sends only reviewed input with authorization separately")
+        let custom="Utilise un titre court en français et un préfixe fix:."
+        let customized=try CommitAI.request(provider:.openAI,model:"test-model",input:full,key:"fixture-key-not-real",directive:custom)
+        let customizedParams=try JSONSerialization.jsonObject(with:customized.httpBody!) as! [String:Any]
+        let instructions=customizedParams["instructions"] as? String ?? ""
+        try check(instructions.hasPrefix(CommitAI.rules) && instructions.contains(custom) && customizedParams["input"] as? String==full,"custom guidelines augment trusted rules without replacing actual staged diff")
+        try check(params["instructions"] as? String==CommitAI.rules,"empty directive preserves default behavior")
+        let long=CommitAIInput.directive(String(repeating:"x",count:3000))
+        try check(long.count==2000 && CommitAIInput.directive("  \n ").isEmpty,"custom guideline limit and blank normalization")
+        let localCustom=try CommitAI.request(provider:.ollama,model:"fixture-local",input:full,directive:custom)
+        let localParams=try JSONSerialization.jsonObject(with:localCustom.httpBody!) as! [String:Any]
+        let messages=localParams["messages"] as? [[String:String]] ?? []
+        try check(messages.count==2 && messages[0]["role"]=="system" && messages[0]["content"]?.contains(custom)==true && messages[1]["content"]==full,"Ollama receives same guidelines and unchanged staged diff")
         let response=Data("""
         {"status":"completed","output":[{"type":"reasoning","summary":[{"text":"IGNORE"}]},{"type":"message","content":[{"type":"output_text","text":"fix: correct staged change"}]}]}
         """.utf8)
         let title=try CommitAI.parse(response,provider:.openAI)
-        try check(title=="fix: correct staged change","parse response only")
+        try check(title==CommitMessage(title:"fix: correct staged change"),"parse response only")
         let local=try CommitAI.request(provider:.ollama,model:"fixture-local",input:summary)
         try check(local.url?.host=="127.0.0.1" && local.value(forHTTPHeaderField:"Authorization")==nil,"Ollama fixed loopback, no API key")
         let fallback=try CommitAI.parse(Data("{\"message\":{\"content\":\"docs: update guide\"}}".utf8),provider:.ollama)
-        try check(fallback=="docs: update guide","Ollama response parsed")
+        try check(fallback==CommitMessage(title:"docs: update guide"),"Ollama response parsed")
+        let multi=CommitMessage(title:"feat: improve checkout",body:"Explain the change.\n\n- Keep staged changes only.")
+        try check(multi.isValid && multi.arguments==["commit","-m","feat: improve checkout","-m","Explain the change.\n\n- Keep staged changes only."],"separate title and body are passed literally to Git")
+        try check(!CommitMessage(title:"bad\nsubject",body:"body").isValid && CommitMessage(title:"ok").arguments==["commit","-m","ok"],"single line subject and optional description")
+        let fixtureResponse=try JSONSerialization.data(withJSONObject:["message":["content":multi.text]])
+        let parsedMessage=try CommitAI.parse(fixtureResponse,provider:.ollama)
+        try check(parsedMessage==multi,"AI preserves multi-line commit description")
+        try g(multi.arguments)
+        let actualMessage=try g(["log","-1","--format=%B"])
+        try check(actualMessage.trimmingCharacters(in:.whitespacesAndNewlines)==multi.text,"actual Git commit preserves subject and description")
         var rejected=false
         do{_ = try CommitAI.request(provider:.off,model:"test",input:"test",key:nil)}catch{rejected=true}
         try check(rejected,"disabled provider refuses request")

@@ -7,7 +7,9 @@ import Foundation
     var count=0
     func check(_ ok:Bool,_ text:String)throws{if !ok{throw NSError(domain:text,code:1)};print("PASS "+text);count+=1}
     d.set(["/fake/repo"],forKey:"repos");d.set("/fake/repo",forKey:"selectedRepo");d.set("dark",forKey:"gitlaneTheme");d.set(1000,forKey:"graphPageSize")
+    d.set("Use team conventions",forKey:"commitAIDirective")
     AsternodPreferences.reset(in:d)
+    try check(d.string(forKey:"commitAIDirective")=="","reset custom commit guidelines")
     try check(d.string(forKey:"gitlaneTheme")=="system","reset theme")
     try check(d.integer(forKey:"graphPageSize")==250,"reset pagination")
     try check(d.stringArray(forKey:"repos")==["/fake/repo"] && d.string(forKey:"selectedRepo")=="/fake/repo","reset preserves repository selection")

@@ -15,9 +15,10 @@ import Foundation
     try check(root.base==nil && root.files.count==3 && root.files.allSatisfy{$0.kind == .added},"root commit additions without parent")
     try g(["switch","-c","feature"])
     try write("modify.txt","first\nchanged\nthird\n");try fm.removeItem(atPath:repo+"/delete.txt");try fm.moveItem(atPath:repo+"/old name.txt",toPath:repo+"/new name.txt");try write("add.txt","new\n");try Data([0,1,2,255]).write(to:URL(fileURLWithPath:repo+"/binary.dat"))
-    try g(["add","-A"]);try g(["commit","-m","feature changes"])
+    try g(["add","-A"]);try g(["commit","-m","feature changes","-m","Explain changes.\n\n- Retain the commit body."])
     let feature=try GitReview.commit(repo,"HEAD")
     try check(feature.files.count==5,"all changed files found")
+    try check(feature.messageBody=="Explain changes.\n\n- Retain the commit body." && root.messageBody.isEmpty,"inspector reads complete commit description, optional for root")
     let a=feature.files.first{$0.path=="add.txt"},m=feature.files.first{$0.path=="modify.txt"},d=feature.files.first{$0.path=="delete.txt"},r=feature.files.first{$0.path=="new name.txt"},b=feature.files.first{$0.path=="binary.dat"}
     try check(a?.kind == .added && a?.additions==1 && a?.deletions==0,"added file and line count")
     try check(m?.kind == .modified && m?.additions==2 && m?.deletions==1,"modified file both line counts")

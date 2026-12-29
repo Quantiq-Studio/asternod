@@ -68,11 +68,11 @@ Ouvrir la roue dentée ou ⌘,. Six onglets : Général, Apparence, Historique, 
 - Dépôts → menu … → Initialiser un dépôt : dossier nouveau ou existant non-Git ; refuse un dossier situé dans un dépôt existant.
 
 
-## Assistant de titre de commit (optionnel)
+## Assistant de message de commit (optionnel)
 
-Réglages → IA : choisir OpenAI (API et sa propre clé, enregistrée dans le Trousseau macOS) ou un modèle Ollama installé sur le serveur local. La plateforme API OpenAI est distincte de l’abonnement ChatGPT. L’assistant est désactivé par défaut ; aucun abonnement Asternod, aucune requête en arrière-plan.
+Réglages → IA : choisir OpenAI (API et sa propre clé, enregistrée dans le Trousseau macOS) ou un modèle Ollama installé sur le serveur local. La plateforme API OpenAI est distincte de l’abonnement ChatGPT. Vous pouvez enregistrer une consigne personnalisée de nommage dans Réglages → IA (langue, conventions, préfixes, etc.). Elle complète le diff indexé et est visible dans l’aperçu avant chaque envoi. L’assistant est désactivé par défaut ; aucun abonnement Asternod, aucune requête en arrière-plan.
 
-Dans le panneau Commit, le bouton ✨ ouvre l’aperçu modifiable de la requête. Le diff réel des fichiers indexés sert par défaut à générer le titre, sans description à saisir. Désactivez son inclusion pour ne transmettre que les noms/statistiques ; vérifiez et retirez les données confidentielles avant l’envoi. OpenAI reçoit la requête directement (stockage de la réponse désactivé dans la demande, politique fournisseur applicable) ; Ollama reçoit la requête sur 127.0.0.1, choisissez un modèle local et désactivez le cloud si nécessaire. Le résultat est uniquement un titre modifiable ; vous restez seul responsable de la validation du commit.
+Dans le panneau Commit, le bouton ✨ ouvre l’aperçu modifiable de la requête. Le diff réel des fichiers indexés sert par défaut à générer le titre et sa description facultative, sans description à saisir. Désactivez son inclusion pour ne transmettre que les noms/statistiques ; vérifiez et retirez les données confidentielles avant l’envoi. OpenAI reçoit la requête directement (stockage de la réponse désactivé dans la demande, politique fournisseur applicable) ; Ollama reçoit la requête sur 127.0.0.1, choisissez un modèle local et désactivez le cloud si nécessaire. Le résultat est un titre et une description modifiables ; vous restez seul responsable de la validation du commit.
 
 ## Récupération et historique des fichiers
 
