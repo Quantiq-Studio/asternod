@@ -1,3 +1,7 @@
+# Asternod 0.9.3 — compatibility fix
+
+- Split the Git configuration SwiftUI form into smaller views to avoid compiler type-check timeouts on older Xcode toolchains. Git configuration behavior is unchanged.
+
 # Asternod 0.9.2 — public beta
 
 - Original constellation identity, native macOS app and optional menu bar access.

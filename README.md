@@ -2,7 +2,7 @@
 
 <img src="Assets/Asternod.png" alt="Asternod icon" width="128">
 
-Free and open-source Git client by **Quantiq Studio**. Native SwiftUI, local-first, no account or subscription. Asternod is an independent product by Quantiq Studio; it is not affiliated with or endorsed by the Git Project. French interface; macOS 14+ (Apple Silicon and Intel builds). **Public beta (0.9.2):** back up important work and try Git operations in a disposable repository first.
+Free and open-source Git client by **Quantiq Studio**. Native SwiftUI, local-first, no account or subscription. Asternod is an independent product by Quantiq Studio; it is not affiliated with or endorsed by the Git Project. French interface; macOS 14+ (Apple Silicon and Intel builds). **Public beta:** back up important work and try Git operations in a disposable repository first.
 
 [License: MIT](LICENSE) · [Roadmap](ROADMAP.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 

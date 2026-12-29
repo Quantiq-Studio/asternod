@@ -19,50 +19,8 @@ struct GitSetupView:View {
     private var repo:String{scope == .local ? (store.selected ?? GitInstallation.home):GitInstallation.home}
     var body:some View{
         Form{
-            Section("Installation Git"){
-                HStack{Image(systemName:version.isEmpty ? "exclamationmark.triangle":"checkmark.circle.fill").foregroundStyle(version.isEmpty ? .orange:.green);Text(version.isEmpty ? (loading ? "Détection…":"Git non disponible"):version).font(.subheadline.weight(.medium));Spacer();Button("Détecter"){reload()}.disabled(loading || installing)}
-                Picker("Exécutable Git",selection:$preferred){
-                    Text("Automatique (recommandé)").tag("automatic")
-                    ForEach(installations){entry in Text(entry.label+" · "+entry.path).tag(entry.path)}
-                    if preferred != "automatic" && !installations.contains(where:{$0.path==preferred}){Text("Installation introuvable").tag(preferred)}
-                }.disabled(store.busy || installing)
-                if let path=GitInstallation.resolve(preferred:preferred){Text(path).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)}
-                if version.isEmpty && !loading{
-                    if GitInstallation.brew != nil{Button("Installer Git avec Homebrew…"){installConfirm=true}.disabled(installing || store.busy)}
-                    Button("Installer les outils Git d’Apple"){do{try GitInstaller.requestAppleTools();status="Terminez l’installation Apple puis cliquez sur Détecter."}catch{self.error=error.localizedDescription}}.disabled(installing || store.busy)
-                }
-                if installing{ProgressView("Installation Git en cours…")}
-                if !status.isEmpty{Text(status).font(.caption).foregroundStyle(.secondary)}
-                if !error.isEmpty{Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)}
-            }
-            Section("Configuration Git"){
-                Picker("Portée",selection:$scope){ForEach(GitConfigScope.allCases,id:\.self){scope in Text(scope.title).tag(scope)}}.pickerStyle(.segmented).disabled(installing || store.busy)
-                if scope == .local{Text(store.selected ?? "Aucun dépôt sélectionné").font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)}
-                Text("Les réglages locaux prennent priorité sur les réglages globaux. Aucun identifiant secret ou jeton n’est affiché.").font(.caption).foregroundStyle(.secondary)
-                if loading{ProgressView("Lecture de la configuration…")}
-                ForEach(GitConfigField.fields){field in
-                    let value=values[field.key]
-                    VStack(alignment:.leading,spacing:6){
-                        HStack(alignment:.center){
-                            Text(field.title).font(.subheadline.weight(.medium))
-                            Spacer(minLength:6)
-                            if let options=field.options{
-                                Picker(field.title,selection:Binding(get:{drafts[field.key] ?? ""},set:{drafts[field.key]=$0})){
-                                    Text("Non défini / hérité").tag("")
-                                    ForEach(options,id:\.self){option in Text(option).tag(option)}
-                                    if let text=drafts[field.key],!text.isEmpty,!options.contains(text){Text("Actuel : "+text).tag(text)}
-                                }.labelsHidden().frame(maxWidth:200)
-                            }else{
-                                TextField(field.title,text:Binding(get:{drafts[field.key] ?? ""},set:{drafts[field.key]=$0})).textFieldStyle(.roundedBorder).frame(maxWidth:245)
-                            }
-                            Button("OK"){propose(field,clear:false)}.disabled(loading || installing || store.busy || value==nil || (drafts[field.key] ?? "").isEmpty || (value?.direct.count==1 && value?.direct.first==drafts[field.key]))
-                            Button{propose(field,clear:true)}label:{Image(systemName:"arrow.uturn.backward")}.buttonStyle(.borderless).help("Effacer la valeur définie dans cette portée").disabled(loading || installing || store.busy || value?.direct.isEmpty != false)
-                        }
-                        if let value{Text(value.direct.isEmpty ? "Hérité : \(value.effective ?? "non défini")":value.direct.count>1 ? "Plusieurs valeurs définies · enregistrer les remplacera":"Défini dans cette portée").font(.caption2).foregroundStyle(.secondary)}
-                        Text(field.detail).font(.caption2).foregroundStyle(.secondary)
-                    }.disabled(scope == .local && store.selected==nil)
-                }
-            }
+            installationSection
+            configurationSection
         }.formStyle(.grouped)
         .onAppear{reload()}
         .onChange(of:scope){_,_ in reload()}
@@ -72,6 +30,60 @@ struct GitSetupView:View {
             Alert(title:Text(request.value==nil ? "Effacer le réglage Git ?":"Modifier le réglage Git ?"),message:Text("\(request.field.key)\n\(request.scope.title)\n"+(request.scope == .local ? request.repo+"\n":"")+(request.value ?? "La valeur héritée sera utilisée.")+(request.expected.count>1 ? "\nToutes les valeurs de cette clé seront remplacées.":"")),primaryButton:.default(Text("Enregistrer")){apply(request)},secondaryButton:.cancel())
         }
         .alert("Installer Git avec Homebrew ?",isPresented:$installConfirm){Button("Annuler",role:.cancel){};Button("Installer Git"){install()}}message:{Text("Homebrew téléchargera et installera le paquet Git et ses dépendances officielles. Aucun autre réglage Git ne sera modifié automatiquement.")}
+    }
+    private var installationSection: some View {
+        Section("Installation Git"){
+            HStack{Image(systemName:version.isEmpty ? "exclamationmark.triangle":"checkmark.circle.fill").foregroundStyle(version.isEmpty ? .orange:.green);Text(version.isEmpty ? (loading ? "Détection…":"Git non disponible"):version).font(.subheadline.weight(.medium));Spacer();Button("Détecter"){reload()}.disabled(loading || installing)}
+            Picker("Exécutable Git",selection:$preferred){
+                Text("Automatique (recommandé)").tag("automatic")
+                ForEach(installations){entry in Text(entry.label+" · "+entry.path).tag(entry.path)}
+                if preferred != "automatic" && !installations.contains(where:{$0.path==preferred}){Text("Installation introuvable").tag(preferred)}
+            }.disabled(store.busy || installing)
+            if let path=GitInstallation.resolve(preferred:preferred){Text(path).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)}
+            if version.isEmpty && !loading{
+                if GitInstallation.brew != nil{Button("Installer Git avec Homebrew…"){installConfirm=true}.disabled(installing || store.busy)}
+                Button("Installer les outils Git d’Apple"){do{try GitInstaller.requestAppleTools();status="Terminez l’installation Apple puis cliquez sur Détecter."}catch{self.error=error.localizedDescription}}.disabled(installing || store.busy)
+            }
+            if installing{ProgressView("Installation Git en cours…")}
+            if !status.isEmpty{Text(status).font(.caption).foregroundStyle(.secondary)}
+            if !error.isEmpty{Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)}
+        }
+    }
+    private var configurationSection: some View {
+        Section("Configuration Git"){
+            Picker("Portée",selection:$scope){ForEach(GitConfigScope.allCases,id:\.self){scope in Text(scope.title).tag(scope)}}.pickerStyle(.segmented).disabled(installing || store.busy)
+            if scope == .local{Text(store.selected ?? "Aucun dépôt sélectionné").font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)}
+            Text("Les réglages locaux prennent priorité sur les réglages globaux. Aucun identifiant secret ou jeton n’est affiché.").font(.caption).foregroundStyle(.secondary)
+            if loading{ProgressView("Lecture de la configuration…")}
+            ForEach(GitConfigField.fields){field in configRow(field)}
+        }
+    }
+    private func configRow(_ field: GitConfigField) -> some View {
+        let value=values[field.key]
+        let draft=Binding<String>(get:{drafts[field.key] ?? ""},set:{drafts[field.key]=$0})
+        let canEdit = !loading && !installing && !store.busy
+        let unchanged = value?.direct.count == 1 && value?.direct.first == drafts[field.key]
+        let canSave = canEdit && value != nil && !draft.wrappedValue.isEmpty && !unchanged
+        let canClear = canEdit && value?.direct.isEmpty == false
+        return VStack(alignment:.leading,spacing:6){
+            HStack(alignment:.center){
+                Text(field.title).font(.subheadline.weight(.medium))
+                Spacer(minLength:6)
+                if let options=field.options{
+                    Picker(field.title,selection:draft){
+                        Text("Non défini / hérité").tag("")
+                        ForEach(options,id:\.self){option in Text(option).tag(option)}
+                        if let text=drafts[field.key],!text.isEmpty,!options.contains(text){Text("Actuel : "+text).tag(text)}
+                    }.labelsHidden().frame(maxWidth:200)
+                }else{
+                    TextField(field.title,text:draft).textFieldStyle(.roundedBorder).frame(maxWidth:245)
+                }
+                Button("OK"){propose(field,clear:false)}.disabled(!canSave)
+                Button{propose(field,clear:true)}label:{Image(systemName:"arrow.uturn.backward")}.buttonStyle(.borderless).help("Effacer la valeur définie dans cette portée").disabled(!canClear)
+            }
+            if let value{Text(value.direct.isEmpty ? "Hérité : \(value.effective ?? "non défini")":value.direct.count>1 ? "Plusieurs valeurs définies · enregistrer les remplacera":"Défini dans cette portée").font(.caption2).foregroundStyle(.secondary)}
+            Text(field.detail).font(.caption2).foregroundStyle(.secondary)
+        }.disabled(scope == .local && store.selected==nil)
     }
     func reload(){
         let next=UUID();token=next;loading=true;error="";let target=repo,sc=scope,choice=preferred
