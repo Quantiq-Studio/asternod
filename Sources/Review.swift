@@ -1,0 +1,117 @@
+import Foundation
+
+enum ChangeKind:String,CaseIterable,Sendable {
+    case added="A",modified="M",deleted="D",renamed="R",copied="C",typeChanged="T",untracked="?",conflict="U",other="X"
+    init(_ raw:String){self=ChangeKind(rawValue:String(raw.prefix(1))) ?? .other}
+    var title:String{switch self{case .added:return "Ajouté";case .modified:return "Modifié";case .deleted:return "Supprimé";case .renamed:return "Renommé";case .copied:return "Copié";case .typeChanged:return "Type changé";case .untracked:return "Non suivi";case .conflict:return "Conflit";case .other:return "Autre"}}
+    var plural:String{switch self{case .added:return "Ajouts";case .modified:return "Modifications";case .deleted:return "Suppressions";case .renamed:return "Renommages";case .copied:return "Copies";case .typeChanged:return "Types changés";case .untracked:return "Non suivis";case .conflict:return "Conflits";case .other:return "Autres"}}
+}
+struct ReviewFile:Identifiable,Hashable,Sendable {
+    let status:String;let path:String;let oldPath:String?
+    var additions:Int?=nil;var deletions:Int?=nil;var binary=false
+    var id:String{path};var kind:ChangeKind{ChangeKind(status)}
+}
+struct ReviewStat:Sendable {let adds:Int?;let deletes:Int?;let binary:Bool}
+struct ReviewResult:Sendable {
+    let files:[ReviewFile];let base:String?;let target:String
+    var ahead=0;var behind=0
+    var added:Int{files.compactMap(\.additions).reduce(0,+)}
+    var deleted:Int{files.compactMap(\.deletions).reduce(0,+)}
+}
+enum GitReview {
+    static func parseNames(_ raw:String)->[ReviewFile] {
+        let f=raw.split(separator:"\0",omittingEmptySubsequences:true).map(String.init)
+        var i=0,out:[ReviewFile]=[]
+        while i+1<f.count {
+            let status=f[i].trimmingCharacters(in:.whitespacesAndNewlines);i+=1
+            if status.hasPrefix("R") || status.hasPrefix("C"){
+                guard i+1<f.count else{break}
+                out.append(ReviewFile(status:status,path:f[i+1],oldPath:f[i]));i+=2
+            }else{
+                out.append(ReviewFile(status:status,path:f[i],oldPath:nil));i+=1
+            }
+        }
+        return out
+    }
+    static func parseStats(_ raw:String)->[String:ReviewStat] {
+        let f=raw.split(separator:"\0",omittingEmptySubsequences:false).map(String.init)
+        var i=0,out:[String:ReviewStat]=[:]
+        while i<f.count {
+            let fields=f[i].split(separator:"\t",maxSplits:2,omittingEmptySubsequences:false).map(String.init);i+=1
+            guard fields.count==3 else{continue}
+            let a=Int(fields[0].trimmingCharacters(in:.whitespacesAndNewlines)),d=Int(fields[1]);var path=fields[2]
+            if path.isEmpty {guard i+1<f.count else{break};path=f[i+1];i+=2}
+            out[path]=ReviewStat(adds:a,deletes:d,binary:fields[0]=="-" && fields[1]=="-")
+        }
+        return out
+    }
+    static func combine(_ names:String,_ stats:String)->[ReviewFile] {
+        let byPath=parseStats(stats)
+        return parseNames(names).map{f in var result=f;if let stat=byPath[f.path]{result.additions=stat.adds;result.deletions=stat.deletes;result.binary=stat.binary};return result}
+    }
+    static func commit(_ repo:String, _ hash:String)throws->ReviewResult{
+        let full=try Git.checked(repo,["rev-parse","--verify",hash+"^{commit}"],read:true).trimmingCharacters(in:.whitespacesAndNewlines)
+        let parent=Git.read(repo,["rev-parse","--verify",full+"^1"])
+        let args=["show","--format=","--diff-merges=first-parent","--no-ext-diff","--no-textconv","--color=never","--find-renames"]
+        let names=try Git.checked(repo,args+["--name-status","-z",full,"--"],read:true)
+        let stats=try Git.checked(repo,args+["--numstat","-z",full,"--"],read:true)
+        return ReviewResult(files:combine(names,stats),base:parent.ok ? parent.trimmed:nil,target:full)
+    }
+    static func branch(_ repo:String, _ branch:GitBranch)throws->ReviewResult {
+        let ref=(branch.remote ? "refs/remotes/":"refs/heads/")+branch.name
+        let head=try Git.checked(repo,["rev-parse","--verify","HEAD^{commit}"],read:true).trimmingCharacters(in:.whitespacesAndNewlines)
+        let target=try Git.checked(repo,["rev-parse","--verify",ref+"^{commit}"],read:true).trimmingCharacters(in:.whitespacesAndNewlines)
+        let common=["diff","--no-ext-diff","--no-textconv","--color=never","--find-renames"]
+        let names=try Git.checked(repo,common+["--name-status","-z",head,target,"--"],read:true)
+        let stats=try Git.checked(repo,common+["--numstat","-z",head,target,"--"],read:true)
+        let counts=Git.read(repo,["rev-list","--left-right","--count",head+"..."+target]).trimmed.split(whereSeparator:{$0.isWhitespace})
+        return ReviewResult(files:combine(names,stats),base:head,target:target,ahead:counts.count==2 ? Int(counts[1]) ?? 0:0,behind:counts.count==2 ? Int(counts[0]) ?? 0:0)
+    }
+    static func file(_ repo:String,review:ReviewResult,file:ReviewFile,branch:Bool)throws->String{
+        let options=["--patch","--no-ext-diff","--no-textconv","--color=never","--find-renames"]
+        let paths=[file.path]+(file.oldPath.map{[$0]} ?? [])
+        if branch,let base=review.base {return try Git.checked(repo,["diff"]+options+[base,review.target,"--"]+paths,read:true)}
+        return try Git.checked(repo,["show","--format=","--diff-merges=first-parent"]+options+[review.target,"--"]+paths,read:true)
+    }
+}
+
+struct ReviewDiffLine:Identifiable,Sendable {
+    let id:Int;let old:String;let new:String;let text:String
+    var addition:Bool{!new.isEmpty && old.isEmpty};var deletion:Bool{!old.isEmpty && new.isEmpty}
+    var context:Bool{!old.isEmpty && !new.isEmpty}
+}
+struct ReviewDiffPair:Identifiable,Sendable {
+    let id:Int;let left:ReviewDiffLine?;let right:ReviewDiffLine?;let header:String?
+}
+enum ReviewDiff{
+    static func lines(_ raw:String)->[ReviewDiffLine]{
+        let rx=try? NSRegularExpression(pattern:"^@@ -([0-9]+)(?:,[0-9]+)? \\+([0-9]+)(?:,[0-9]+)? @@")
+        var a=0,b=0,inHunk=false
+        let parsed=raw.components(separatedBy:"\n").enumerated().map {i,line -> ReviewDiffLine in
+            var old="",new=""
+            if line.hasPrefix("@@"){if let rx,let m=rx.firstMatch(in:line,range:NSRange(line.startIndex...,in:line)),let x=Range(m.range(at:1),in:line),let y=Range(m.range(at:2),in:line){a=Int(line[x]) ?? 0;b=Int(line[y]) ?? 0;inHunk=true}else{inHunk=false}}
+            else if line.hasPrefix("diff --git"){inHunk=false}
+            else if inHunk {if line.hasPrefix("+"){new=String(b);b+=1}else if line.hasPrefix("-"){old=String(a);a+=1}else if line.hasPrefix(" "){old=String(a);new=String(b);a+=1;b+=1}}
+            return ReviewDiffLine(id:i,old:old,new:new,text:line)
+        }
+        // The surrounding file inspector already presents the file name/status.
+        // Keep metadata for rename-only/mode-only patches, but show hunks immediately for textual patches.
+        guard parsed.contains(where:{$0.addition || $0.deletion || $0.context}) else{return parsed}
+        return parsed.filter{!$0.old.isEmpty || !$0.new.isEmpty || $0.text.hasPrefix("@@") || $0.text.hasPrefix("\\ No newline")}
+    }
+    static func pairs(_ source:[ReviewDiffLine])->[ReviewDiffPair]{
+        var output:[ReviewDiffPair]=[];var i=0
+        while i<source.count{
+            let l=source[i]
+            if l.deletion || l.addition{
+                var a:[ReviewDiffLine]=[],b:[ReviewDiffLine]=[]
+                while i<source.count && (source[i].addition || source[i].deletion){if source[i].deletion{a.append(source[i])}else{b.append(source[i])};i+=1}
+                for n in 0..<max(a.count,b.count){output.append(ReviewDiffPair(id:output.count,left:n<a.count ? a[n]:nil,right:n<b.count ? b[n]:nil,header:nil))}
+                continue
+            }
+            output.append(ReviewDiffPair(id:output.count,left:l.context ? l:nil,right:l.context ? l:nil,header:l.context ? nil:l.text));i+=1
+        }
+        return output
+    }
+}
+

@@ -1,0 +1,9 @@
+# Asternod 0.9.2 — public beta
+
+- Original constellation identity, native macOS app and optional menu bar access.
+- Unified branches, commit graph, local changes, inspector and file diffs; adjustable panes and configurable settings.
+- Git discovery, clone, init, scope-specific configuration, staging at file/hunk/line level, commits, merge, rebase, stash, sync and guarded discard.
+- No account, telemetry or subscription. Git operations use installed Git and existing credentials; no automatic network sync.
+- Public source release under the MIT license by Quantiq Studio. Binary distribution requires Developer ID signing and Apple notarization.
+
+Known limitations: French interface; internal three-way conflict editor not yet included; beta software, back up important work before destructive Git operations. Intel CI execution must succeed before claiming tested compatibility.

@@ -1,0 +1,64 @@
+# Asternod for Git™ — a native Git client for macOS
+
+<img src="Assets/Asternod.png" alt="Asternod icon" width="128">
+
+Free and open-source Git client by **Quantiq Studio**. Native SwiftUI, local-first, no account or subscription. Asternod is an independent product by Quantiq Studio; it is not affiliated with or endorsed by the Git Project. French interface; macOS 14+ (Apple Silicon and Intel builds). **Public beta (0.9.2):** back up important work and try Git operations in a disposable repository first.
+
+[License: MIT](LICENSE) · [Roadmap](ROADMAP.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+
+## Installation
+
+Signed and notarized binaries and their SHA-256 checksums will be published on [GitHub Releases](https://github.com/Quantiq-Studio/asternod/releases). Homebrew installation will be enabled once such a release is available. Until then, build locally from source.
+
+## Build from source
+
+Install Xcode or its Command Line Tools, then:
+
+```sh
+git clone https://github.com/Quantiq-Studio/asternod.git
+cd asternod
+./scripts/test.sh
+./build.sh
+open build/Asternod.app
+```
+
+For a universal binary: `ASTERNOD_ARCH=universal ./build.sh`. Local builds use ad-hoc signing; this is not a distributable Developer ID signature. See [release instructions](docs/RELEASING.md).
+
+## Features
+
+- Branches, commit graph, changes, file diffs and resizable panes in one workspace.
+- Stage/unstage/discard by file, hunk or line; commit, stash, switch, merge, rebase and sync with explicit confirmations.
+- Conflict detection, external editor resolution, continue/abort; integrated three-way editor is on the roadmap.
+- Git detection, config, clone and init; configurable settings, menu bar shortcut and native macOS menus.
+
+## Utilisation
+L’interface unifiée montre les branches à gauche, le graphe au centre et les fichiers à droite. Le choix du dépôt se trouve en haut de la colonne gauche. Cliquer sur une branche compare depuis HEAD sans checkout ; cliquer sur un commit affiche ses fichiers. Un clic sur un fichier ouvre un diff sous le graphe, avec séparateurs ajustables et mode agrandi qui conserve la sélection.
+1. Ouvrir Asternod. Ajouter un dépôt, cloner ou scanner un dossier pour retrouver vos projets.
+2. Choisir Tous, Modifiés ou À sync. La branche, les changements et les commits à pousser/récupérer sont affichés d’après l’état local et les dernières références distantes récupérées. Aucun fetch automatique.
+3. Utiliser ⌘1 pour les modifications locales, ⌘4 pour le stash, ⌘5 pour les worktrees et ⌘R pour actualiser. Le bouton d’apparence en haut à gauche permet de choisir Système, Clair ou Sombre.
+4. Modifications : fichiers en conflit, à indexer et indexés séparés ; diff numéroté/coloré, sélection par fichier, bloc ou ligne modifiée, abandon de fichier ou sélection sous confirmation et commit des fichiers indexés. Caches Finder/Python signalés, fichiers binaires expliqués ; fichiers non suivis envoyés à la Corbeille. Les modifications non indexées sont restaurées depuis l’index sans effacer les lignes déjà indexées.
+5. Branches : bascule depuis l’en-tête ou la liste, création, merge, rebase. Un dépôt sale doit être nettoyé par commit/stash d’abord. Git signale les branches déjà actives dans un autre worktree.
+6. Historique : graphe basé sur les vrais parents des commits (courbes colorées, anneau pour les merges, repère HEAD), toutes les branches ou branche active, recherche SHA/message/auteur/référence parmi les commits chargés, pagination par 250 jusqu’à 5000. Sélectionner un commit affiche son inspecteur et le diff par fichier (premier parent pour les merges).
+7. Stash : inclut fichiers suivis et non suivis, pas ignorés ; appliquer conserve le stash, appliquer et retirer le supprime si Git réussit.
+8. Fetch, pull fast-forward ou rebase, push de la branche explicitement affichée. Force-with-lease est optionnel, protégé par la référence amont observée et interdit sur les branches principales nommées.
+9. Conflits : ouvrir le fichier dans l’éditeur externe, corriger, indexer les résolutions, continuer/annuler. L’éditeur de fusion à trois panneaux n’est pas encore intégré.
+10. Les séparateurs sont redimensionnables (double-clic pour réinitialiser), les tailles sont mémorisées et Agrandir bascule vers le fichier plein écran utile.
+11. Les identifiants sont gérés par Git/SSH/Keychain existants ; le mode non interactif remonte les erreurs plutôt que demander des secrets. Authentifier dans le terminal si nécessaire.
+Le moteur vérifie l’état de la branche et de HEAD avant mutation, ainsi que l’index avant un commit. Pas de modification Git automatique.
+
+## Intégration macOS
+Asternod est une application macOS normale : menu actif Asternod, Dock, Cmd-Tab, titre du dépôt et menus Dépôt / Git. Le raccourci de barre des menus reste facultatif dans Réglages → Apparence.
+
+## Réglages
+Ouvrir la roue dentée ou ⌘,. Cinq onglets : Général, Apparence, Historique, Diff et fichiers, Git. Les préférences d’Asternod sont persistantes ; les changements de configuration Git doivent être validés individuellement (bouton OK puis Enregistrer). Le retour aux paramètres Asternod par défaut ne modifie pas les dépôts ni les fichiers Git config.
+
+## Installation Git et nouveaux dépôts
+- Réglages → Git : détecte la version et le chemin de Git (Homebrew ou outils Apple), permet de choisir l’exécutable disponible. Si Git n’est pas présent, installation assistée via Homebrew ou les Command Line Tools d’Apple. Aucun téléchargement automatique au démarrage.
+- Configuration globale ou locale : nom, e-mail, branche initiale, pull.rebase, fetch.prune, push.default, core.autocrlf. Les valeurs d’identité et de configuration existantes sont conservées tant qu’aucune modification n’est validée. Les commandes Git d’Asternod conservent leurs options explicites et leurs protections.
+- Dépôts → Cloner : HTTPS, SSH ou chemin local, dossier parent, nom, branche facultative, profondeur 1 facultative. Refuse un dossier existant et les URL avec identifiants HTTPS ou jetons. Authentification via Git/SSH/Keychain existants ; si un dépôt privé requiert un assistant d’authentification, finir la configuration dans le terminal.
+- Dépôts → menu … → Initialiser un dépôt : dossier nouveau ou existant non-Git ; refuse un dossier situé dans un dépôt existant.
+
+
+## License
+
+MIT © 2026 Quantiq Studio. Git is a trademark of Software Freedom Conservancy, Inc.

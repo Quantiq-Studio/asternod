@@ -1,0 +1,7 @@
+# Release process
+
+1. Update `VERSION` and release notes; run `scripts/test.sh`. CI tests Apple Silicon and Intel separately. Do not conflate an Intel cross-compile with execution on Intel hardware.
+2. A Quantiq Studio **Developer ID Application** certificate with private key must be installed locally; never commit certificates, private keys or notary credentials. Create a notarytool keychain profile using Apple authorization. No new Apple membership purchase is needed if the company is already enrolled and eligible.
+3. Set `ASTERNOD_SIGN_IDENTITY` to the company’s Developer ID Application certificate name and `ASTERNOD_NOTARY_PROFILE` to the local keychain profile. Run `./scripts/package-release.sh` to test, compile universal, sign with hardened runtime, notarize, staple, assess and checksum.
+4. Run `./scripts/publish-release.sh` after a successful signed build: it verifies the actual archive and checksum, creates a GitHub pre-release, verifies the downloaded asset and updates the Homebrew cask. Test on a clean machine; never disable Gatekeeper or quarantine to make a release install.
+5. For automated public releases, configure an explicitly authorized release environment and organization signing credentials as secrets, limited to tagged releases. The CI build and tests need no signing credentials. Do not upload existing production keys without organization authorization. Use a dedicated release credential if possible.
