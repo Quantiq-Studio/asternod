@@ -1128,7 +1128,7 @@ struct WorkspaceView:View {
             }.frame(minWidth:140,alignment:.leading)
             Spacer(minLength:4)
             Button{quickOpen=true}label:{HStack(spacing:5){Image(systemName:"magnifyingglass");Text(shortcuts.binding(.palette).enabled ? shortcuts.binding(.palette).label:"Actions").font(.caption.monospaced())}}.buttonStyle(.bordered).help(L10n.text("Actions rapides, dépôts et branches · ", "Quick actions, repositories and branches · ")+shortcuts.binding(.palette).label).disabled(store.busy || store.resolutionOpen)
-            Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.help(L10n.text("Actualiser l’état local ", "Refresh local state ")+ shortcuts.binding(.refresh).label+L10n.text(" (sans contacter le distant)", " (without contacting remote)")).disabled(store.busy || store.loading)
+            Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.help(L10n.text("Actualiser l’état local ", "Refresh local state ")+shortcuts.binding(.refresh).label+L10n.text(" (sans contacter le distant)", " (without contacting remote)")).disabled(store.busy || store.loading)
             Divider().frame(height:25)
             Button{store.fetch()}label:{Label("Fetch",systemImage:"arrow.down.circle")}.disabled(gitActionsDisabled || store.snapshot?.remotes.isEmpty != false).help(L10n.text("Actualiser les références distantes, sans changer tes fichiers.", "Refresh remote references without changing your files."))
             Menu{
