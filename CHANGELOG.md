@@ -1,3 +1,10 @@
+# Asternod 0.9.5 — merge workbench
+
+- Integrated conflict workbench: file and block navigator, aligned side-by-side changes, real unambiguous source line numbers, context, syntax coloring, and live active-block output with source provenance. Select individual lines in visual order, validate them, compare full versions, or edit the exact resulting file.
+- Switch between output below and beside the comparison; save and move directly to the next unresolved file. Cancellation preserves the current draft. Unresolved markers are blocked for manual staging and staging all during conflicts.
+- Commit assistant now analyzes the actual staged diff by default (editable preview and explicit send remain mandatory); no description is required.
+- Split Git setup alert expressions for older Swift compiler compatibility.
+
 # Asternod 0.9.4 — workflow and safety
 
 - Native conflict editor: base/current/incoming, choose entire files, conflict blocks or individual lines, live editable result in the main window, guarded stage and explicit separate continue/abort. Special conflicts use the external editor.

@@ -17,19 +17,29 @@ struct GitSetupView:View {
     @State private var installConfirm=false
     @State private var installing=false
     private var repo:String{scope == .local ? (store.selected ?? GitInstallation.home):GitInstallation.home}
-    var body:some View{
-        Form{
-            installationSection
-            configurationSection
-        }.formStyle(.grouped)
-        .onAppear{reload()}
-        .onChange(of:scope){_,_ in reload()}
-        .onChange(of:store.selected){_,_ in if scope == .local{reload()}}
-        .onChange(of:preferred){_,_ in reload();store.refresh();store.refreshSummaries()}
-        .alert(item:$change){request in
-            Alert(title:Text(request.value==nil ? "Effacer le réglage Git ?":"Modifier le réglage Git ?"),message:Text("\(request.field.key)\n\(request.scope.title)\n"+(request.scope == .local ? request.repo+"\n":"")+(request.value ?? "La valeur héritée sera utilisée.")+(request.expected.count>1 ? "\nToutes les valeurs de cette clé seront remplacées.":"")),primaryButton:.default(Text("Enregistrer")){apply(request)},secondaryButton:.cancel())
+    var body:some View {
+        let configAlert = AnyView(observedForm.alert(item:$change){request in makeConfigAlert(request)})
+        return configAlert.alert("Installer Git avec Homebrew ?",isPresented:$installConfirm){
+            Button("Annuler",role:.cancel){}
+            Button("Installer Git"){install()}
+        }message:{
+            Text("Homebrew téléchargera et installera le paquet Git et ses dépendances officielles. Aucun autre réglage Git ne sera modifié automatiquement.")
         }
-        .alert("Installer Git avec Homebrew ?",isPresented:$installConfirm){Button("Annuler",role:.cancel){};Button("Installer Git"){install()}}message:{Text("Homebrew téléchargera et installera le paquet Git et ses dépendances officielles. Aucun autre réglage Git ne sera modifié automatiquement.")}
+    }
+    private var observedForm: some View{
+        Form{installationSection;configurationSection}.formStyle(.grouped)
+            .onAppear{reload()}
+            .onChange(of:scope){_,_ in reload()}
+            .onChange(of:store.selected){_,_ in if scope == .local{reload()}}
+            .onChange(of:preferred){_,_ in reload();store.refresh();store.refreshSummaries()}
+    }
+    private func makeConfigAlert(_ request:GitConfigChange)->Alert{
+        let title=request.value == nil ? "Effacer le réglage Git ?":"Modifier le réglage Git ?"
+        var parts:[String]=[request.field.key,request.scope.title]
+        if request.scope == .local{parts.append(request.repo)}
+        parts.append(request.value ?? "La valeur héritée sera utilisée.")
+        if request.expected.count>1{parts.append("Toutes les valeurs de cette clé seront remplacées.")}
+        return Alert(title:Text(title),message:Text(parts.joined(separator:"\n")),primaryButton:.default(Text("Enregistrer"),action:{apply(request)}),secondaryButton:.cancel())
     }
     private var installationSection: some View {
         Section("Installation Git"){

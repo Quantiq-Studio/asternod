@@ -285,13 +285,15 @@ struct RepoSummary:Sendable {let branch:String;let changes:Int;let ahead:Int;let
 struct RepoEntry: Identifiable, Hashable { let path:String; var id:String{path}; var name:String{URL(fileURLWithPath:path).lastPathComponent} }
 struct Pending: Identifiable {
     let id=UUID(); let repo:String; let branch:String; let head:String
-    let title:String; let detail:String; let args:[String]; let clean:Bool; let noOperation:Bool; let dangerous:Bool; let expectedIndex:String?; var partial:PartialRequest? = nil; var discard:DiscardRequest? = nil; var stashAction:StashAction? = nil; var conflictAction:ConflictResolution? = nil
+    let title:String; let detail:String; let args:[String]; let clean:Bool; let noOperation:Bool; let dangerous:Bool; let expectedIndex:String?; var partial:PartialRequest? = nil; var discard:DiscardRequest? = nil; var stashAction:StashAction? = nil; var conflictAction:ConflictResolution? = nil; var conflictStagePath:String? = nil
 }
 @MainActor final class Workspace: ObservableObject {
     @Published var repos:[RepoEntry]=[]
     @Published var selected:String? { didSet { if selected != oldValue { UserDefaults.standard.set(selected,forKey:"selectedRepo"); snapshot=nil;message="";result="";failed=false;refresh() } } }
     @Published var snapshot:GitSnapshot?
     @Published var busy=false
+    @Published var resolutionOpen=false
+    private var resolutionCompletion:((Bool,String)->Void)?
     @Published var loading=false
     @Published var message=""
     @Published var result=""
@@ -314,9 +316,10 @@ struct Pending: Identifiable {
     }
     var name:String { selected.map{URL(fileURLWithPath:$0).lastPathComponent} ?? "Aucun dépôt" }
     func save(){UserDefaults.standard.set(repos.map(\.path),forKey:"repos");refreshSummaries()}
-    func select(_ path:String){if !repos.contains(where:{$0.path==path}){repos.append(RepoEntry(path:path));save()};selected=path}
+    func select(_ path:String){guard !resolutionOpen else{return};if !repos.contains(where:{$0.path==path}){repos.append(RepoEntry(path:path));save()};selected=path}
     func remove(_ path:String){guard !busy else{return}; repos.removeAll{$0.path==path};save();if selected==path{selected=repos.first?.path}}
     func chooseFolder(scan:Bool){
+        guard !resolutionOpen else{return}
         let panel=NSOpenPanel();panel.canChooseFiles=false;panel.canChooseDirectories=true;panel.allowsMultipleSelection = !scan;panel.prompt=scan ? "Rechercher" : "Ajouter";panel.message=scan ? "Sélectionnez un dossier contenant vos dépôts Git." : "Sélectionnez un dépôt local ou un worktree."
         NSApp.activate(ignoringOtherApps:true)
         panel.begin { response in
@@ -336,7 +339,7 @@ struct Pending: Identifiable {
         }
     }
     func chooseInitFolder(){
-        guard !busy,pending==nil else{return}
+        guard !busy,!resolutionOpen,pending==nil else{return}
         let panel=NSOpenPanel();panel.canChooseDirectories=true;panel.canChooseFiles=false;panel.canCreateDirectories=true;panel.prompt="Initialiser";panel.message="Choisissez un dossier qui ne fait pas encore partie d’un dépôt Git. Asternod y créera uniquement les métadonnées Git."
         panel.begin{response in
             guard response == .OK,let path=panel.url?.path else{return}
@@ -372,7 +375,7 @@ struct Pending: Identifiable {
         }
     }
     func proposal(title:String,detail:String,args:[String],clean:Bool=false,noOperation:Bool=true,dangerous:Bool=false){
-        guard let repo=selected,let s=snapshot,!busy,pending==nil else{return}
+        guard let repo=selected,let s=snapshot,!busy,!resolutionOpen,pending==nil else{return}
         present(Pending(repo:repo,branch:s.branch,head:s.head,title:title,detail:detail,args:args,clean:clean,noOperation:noOperation,dangerous:dangerous,expectedIndex:args.first == "commit" ? s.indexSummary:nil))
     }
     private func present(_ p:Pending){
@@ -391,15 +394,15 @@ struct Pending: Identifiable {
             let response=alert.runModal()
             guard pending?.id==p.id else{return}
             pending=nil
-            if response == .alertFirstButtonReturn{perform(p)}
+            if response == .alertFirstButtonReturn{perform(p)}else if p.conflictAction != nil{let completion=resolutionCompletion;resolutionCompletion=nil;completion?(false,"")}
         }
     }
-    func immediate(title:String,args:[String],noOperation:Bool=false,clean:Bool=false){
-        guard let repo=selected,let s=snapshot,!busy,pending==nil else{return}
-        perform(Pending(repo:repo,branch:s.branch,head:s.head,title:title,detail:"",args:args,clean:clean,noOperation:noOperation,dangerous:false,expectedIndex:nil))
+    func immediate(title:String,args:[String],noOperation:Bool=false,clean:Bool=false,conflictStagePath:String?=nil){
+        guard let repo=selected,let s=snapshot,!busy,!resolutionOpen,pending==nil else{return}
+        perform(Pending(repo:repo,branch:s.branch,head:s.head,title:title,detail:"",args:args,clean:clean,noOperation:noOperation,dangerous:false,expectedIndex:nil,conflictStagePath:conflictStagePath))
     }
     func perform(_ p:Pending){
-        guard !busy,selected==p.repo else{return}
+        guard !busy,selected==p.repo else{if p.conflictAction != nil{let completion=resolutionCompletion;resolutionCompletion=nil;completion?(false,"Le dépôt a changé.")};return}
         pending=nil;busy=true;revision+=1;loading=false;message=p.title+"…";failed=false;result=""
         Task {
             let response = await Task.detached(priority:.userInitiated){ () -> GitOutput in
@@ -414,6 +417,9 @@ struct Pending: Identifiable {
                     if let request=p.discard {return try GitDiscard.apply(p.repo,request:request)}
                     if let request=p.stashAction {return try GitSafety.applyStash(p.repo,action:request)}
                     if let request=p.conflictAction {return try GitConflict.apply(p.repo,resolution:request)}
+                    if p.args==["add","-A"] && now.conflicts>0 {throw GitFailure(message:"Résolvez chaque fichier en conflit avant de tout indexer.")}
+                    if let path=p.conflictStagePath {try GitConflict.validateManualStage(p.repo,path:path)}
+
                     return Git.run(p.repo,p.args)
                 } catch {return GitOutput(status:-1,text:error.localizedDescription)}
             }.value
@@ -421,6 +427,7 @@ struct Pending: Identifiable {
             self.result=response.trimmed
             self.message=response.ok ? "\(p.title) : terminé." : "\(p.title) : à vérifier."
             self.refresh()
+            if p.conflictAction != nil{let completion=self.resolutionCompletion;self.resolutionCompletion=nil;completion?(response.ok,response.trimmed)}
         }
     }
     func fetch(){immediate(title:"Fetch",args:["fetch","--all","--prune"],noOperation:false)}
@@ -452,9 +459,9 @@ struct Pending: Identifiable {
         let action=StashAction(stash:st,pop:pop)
         present(Pending(repo:repo,branch:s.branch,head:s.head,title:pop ? "Stash pop":"Appliquer le stash",detail:st.message+"\n"+(pop ? "Le stash sera retiré uniquement si son application réussit et si sa référence n’a pas changé.":"Le stash reste disponible."),args:[],clean:true,noOperation:true,dangerous:pop,expectedIndex:nil,stashAction:action))
     }
-    func stage(_ f:GitFile){immediate(title:"Indexer \(f.path)",args:GitSafety.stageArgs(f))}
+    func stage(_ f:GitFile){immediate(title:"Indexer \(f.path)",args:GitSafety.stageArgs(f),conflictStagePath:f.conflict ? f.path:nil)}
     func unstage(_ f:GitFile){immediate(title:"Désindexer \(f.path)",args:GitSafety.unstageArgs(f,unborn:snapshot?.head.isEmpty == true))}
-    func stageAll(){proposal(title:"Tout indexer",detail:"Indexer toutes les modifications et les fichiers non suivis du dépôt, y compris les caches locaux visibles. Vérifiez la liste avant le commit.",args:["add","-A"],noOperation:false)}
+    func stageAll(){guard snapshot?.conflicts==0 else{message="Résolvez les fichiers en conflit individuellement.";failed=true;return};proposal(title:"Tout indexer",detail:"Indexer toutes les modifications et les fichiers non suivis du dépôt, y compris les caches locaux visibles. Vérifiez la liste avant le commit.",args:["add","-A"],noOperation:false)}
     func commit(_ input:String){let text=input.trimmingCharacters(in:.whitespacesAndNewlines);guard !text.isEmpty,let s=snapshot,s.files.contains(where:\.staged),s.conflicts==0,s.operation.isEmpty else{return};proposal(title:"Commit",detail:"Seuls les fichiers indexés seront inclus.\n\n"+text,args:["commit","-m",text])}
     func applyPartial(file:GitFile,raw:String,selected:Set<Int>,action:PartialAction){
         guard let repo=selectedPathForPartial(),let s=snapshot,!busy,!selected.isEmpty,s.operation.isEmpty,!file.conflict,!file.untracked,file.oldPath==nil else{return}
@@ -481,9 +488,10 @@ struct Pending: Identifiable {
         }
     }
     private func selectedPathForPartial()->String?{selected}
-    func resolveConflict(_ resolution:ConflictResolution){
+    func resolveConflict(_ resolution:ConflictResolution,completion:@escaping(Bool,String)->Void){
         let old=resolution.snapshot
-        guard let repo=selected,repo==old.repo,let s=snapshot,!busy,pending==nil,s.branch==old.branch,s.head==old.head else{return}
+        guard let repo=selected,repo==old.repo,let s=snapshot,!busy,pending==nil,s.branch==old.branch,s.head==old.head else{completion(false,"Le dépôt ou HEAD a changé. Réouvrez le conflit.");return}
+        resolutionCompletion=completion
         present(Pending(repo:repo,branch:s.branch,head:s.head,title:"Enregistrer la résolution",detail:"Enregistrer et indexer uniquement "+old.file.path+".\nLa fusion ou le rebase restera en cours jusqu’à votre validation explicite.",args:[],clean:false,noOperation:false,dangerous:true,expectedIndex:nil,conflictAction:resolution))
     }
     func recoverCommit(_ entry:TimelineEntry,repo:String){
@@ -574,13 +582,23 @@ struct WorkspaceView:View {
 
     var body:some View {
         NavigationSplitView(columnVisibility:$visibility) {
-            navigationRail
+            navigationRail.disabled(conflictRequest != nil)
                 .navigationSplitViewColumnWidth(min:195,ideal:235,max:390)
         } detail: {
             if let request=conflictRequest{
-                ConflictEditorView(request:request,onSave:{resolution in
-                    closeConflict();store.resolveConflict(resolution)
-                },onClose:{closeConflict()})
+                ConflictEditorView(request:request,onSave:{resolution,next,done in
+                    store.resolveConflict(resolution){ok,message in
+                        done(ok,message)
+                        if ok{
+                            let remaining=request.files.filter{$0 != request.path}
+                            if let next,remaining.contains(next){
+                                conflictRequest=ConflictEditorRequest(repo:request.repo,path:next,files:remaining)
+                            }else{closeConflict()}
+                        }
+                    }
+                },onClose:{closeConflict()},onSwitch:{path in
+                    conflictRequest=ConflictEditorRequest(repo:request.repo,path:path,files:request.files)
+                }).id(request.id)
             }else{
             VStack(alignment:.leading,spacing:0){
                 header
@@ -847,9 +865,9 @@ struct WorkspaceView:View {
             }.frame(minWidth:160,alignment:.leading)
             Spacer(minLength:8)
             Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.help("Actualiser l’état local ⌘R").disabled(store.busy || store.loading)
-            Button{store.fetch()}label:{Label("Fetch",systemImage:"arrow.down.circle")}.disabled(store.busy || store.snapshot==nil)
-            Menu{Button("Pull (fast-forward)"){store.pull()};Button("Pull avec rebase"){store.pull(rebase:true)}}label:{Label("Pull",systemImage:"arrow.down.to.line")}.disabled(store.busy || store.snapshot==nil)
-            Button{store.push()}label:{Label("Push",systemImage:"arrow.up.to.line")}.buttonStyle(.borderedProminent).disabled(store.busy || store.snapshot==nil)
+            Button{store.fetch()}label:{Label("Fetch",systemImage:"arrow.down.circle")}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
+            Menu{Button("Pull (fast-forward)"){store.pull()};Button("Pull avec rebase"){store.pull(rebase:true)}}label:{Label("Pull",systemImage:"arrow.down.to.line")}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
+            Button{store.push()}label:{Label("Push",systemImage:"arrow.up.to.line")}.buttonStyle(.borderedProminent).disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
             Menu{Button("Cloner un dépôt…"){store.showClone=true};Button("Initialiser un dépôt…"){store.chooseInitFolder()};Divider();Button("Push avec lease…"){store.push(force:true)};Divider();Button("Afficher dans Finder"){if let p=store.selected{NSWorkspace.shared.selectFile(nil,inFileViewerRootedAtPath:p)}}}label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).frame(width:33)
         }.controlSize(.regular).padding(.horizontal,15).padding(.vertical,12).background(.bar)
     }
@@ -889,7 +907,7 @@ struct WorkspaceView:View {
         let stagedStats=GitReview.parseStats(s.stagedNumstat)
         let workingStats=GitReview.parseStats(s.workingNumstat)
             VStack(alignment:.leading,spacing:0){
-                HStack{VStack(alignment:.leading,spacing:3){Text("Modifications locales").font(.headline);Text("\(s.files.count) fichier(s) · \(staged.count) indexé(s)").font(.caption).foregroundStyle(.secondary)};Spacer();Button{store.stageAll()}label:{Label("Tout indexer",systemImage:"plus.square.on.square").font(.caption.weight(.medium))}.buttonStyle(.borderless).disabled(s.files.isEmpty || store.busy)}.padding(11)
+                HStack{VStack(alignment:.leading,spacing:3){Text("Modifications locales").font(.headline);Text("\(s.files.count) fichier(s) · \(staged.count) indexé(s)").font(.caption).foregroundStyle(.secondary)};Spacer();Button{store.stageAll()}label:{Label("Tout indexer",systemImage:"plus.square.on.square").font(.caption.weight(.medium))}.buttonStyle(.borderless).disabled(s.files.isEmpty || store.busy || !conflicts.isEmpty)}.padding(11)
                 Divider()
                 if s.files.isEmpty {ContentUnavailableView("Aucune modification",systemImage:"checkmark.circle",description:Text("Votre arbre de travail est propre.")).frame(maxHeight:.infinity)}
                 else{ScrollView{LazyVStack(alignment:.leading,spacing:12){if !conflicts.isEmpty{fileGroup("EN CONFLIT",files:conflicts,staged:false,color:.red)};if !unstaged.isEmpty{fileGroup("À AJOUTER AU COMMIT",files:unstaged,staged:false,color:.orange,stats:workingStats)};if !staged.isEmpty{fileGroup("PRÊTS POUR LE COMMIT",files:staged,staged:true,color:successColor,stats:stagedStats)};if !generated.isEmpty{VStack(alignment:.leading,spacing:4){fileGroup("GÉNÉRÉS AUTOMATIQUEMENT",files:generated,staged:false,color:.secondary);Text("Caches locaux · généralement à ignorer ou à mettre à la Corbeille.").font(.caption2).foregroundStyle(.secondary).padding(.horizontal,8)} }}.padding(7)}}
@@ -938,8 +956,8 @@ struct WorkspaceView:View {
             case .failure(let e):branchPreview=e.localizedDescription}
         }
     }
-    func openConflict(_ f:GitFile){if let repo=store.selected{conflictVisibility=visibility;conflictRequest=ConflictEditorRequest(repo:repo,path:f.path);visibility = .detailOnly}}
-    func closeConflict(){conflictRequest=nil;visibility=conflictVisibility}
+    func openConflict(_ f:GitFile){if let repo=store.selected,let s=store.snapshot{conflictVisibility=visibility;store.resolutionOpen=true;conflictRequest=ConflictEditorRequest(repo:repo,path:f.path,files:s.files.filter(\.conflict).map(\.path));visibility = .detailOnly}}
+    func closeConflict(){conflictRequest=nil;store.resolutionOpen=false;visibility=conflictVisibility}
     func openRecovery(){if let repo=store.selected{timelineRequest=TimelineRequest(repo:repo,kind:.reflog)}}
     func openFileHistory(_ path:String,ref:String){if let repo=store.selected{timelineRequest=TimelineRequest(repo:repo,kind:.file(path:path,ref:ref))}}
     func jumpGraph(to target:String){graphTarget=target;graphJump=UUID()}
@@ -1061,7 +1079,7 @@ struct MenuPanel:View{
     var body:some View{VStack(alignment:.leading,spacing:13){
         HStack(spacing:9){LaneMark(size:32);VStack(alignment:.leading,spacing:1){Text("Asternod").font(.system(size:17,weight:.semibold,design:.rounded));Text("Dépôts locaux").font(.caption2).foregroundStyle(.secondary)};Spacer();Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.borderless)}
         Divider()
-        Picker("Dépôt",selection:$store.selected){Text("Sélectionner…").tag(String?.none);ForEach(store.repos){r in Text(r.name).tag(Optional(r.path))}}.disabled(store.busy)
+        Picker("Dépôt",selection:$store.selected){Text("Sélectionner…").tag(String?.none);ForEach(store.repos){r in Text(r.name).tag(Optional(r.path))}}.disabled(store.busy || store.resolutionOpen)
         if let s=store.snapshot{HStack{Label(s.branch,systemImage:"arrow.triangle.branch").font(.system(.subheadline,design:.monospaced)).lineLimit(1);Spacer();Badge(title:"↑\(s.ahead) ↓\(s.behind)",color:accent)};HStack{Badge(title:"\(s.files.count) modifié(s)",color:s.dirty ? .orange:successColor);Badge(title:"\(s.files.filter(\.staged).count) indexé(s)",color:.secondary);Spacer()};if !s.operation.isEmpty || s.conflicts>0{Label(s.operation.isEmpty ? "Conflits à résoudre":"\(s.operation) en cours",systemImage:"exclamationmark.triangle").foregroundStyle(.orange).font(.caption)}
             HStack(spacing:8){Button{store.fetch()}label:{Label("Fetch",systemImage:"arrow.clockwise").frame(maxWidth:.infinity)};Button{store.pull()}label:{Label("Pull",systemImage:"arrow.down").frame(maxWidth:.infinity)};Button{store.push()}label:{Label("Push",systemImage:"arrow.up").frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent)}.controlSize(.large).disabled(store.busy)
             HStack{Menu("Branches"){ForEach(s.branches.filter{!$0.remote && $0.name != s.branch}){b in Button(b.name){store.switchBranch(b)}}}.disabled(store.busy);Button("Stash"){store.stash("")}.disabled(store.busy || !s.dirty);Button("Commit…"){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true)}}
@@ -1087,12 +1105,12 @@ struct AsternodCommands:Commands{
         CommandMenu("Git"){
             Button("Actualiser l’état local"){store.refresh()}.keyboardShortcut("r",modifiers:.command).disabled(store.loading || store.busy)
             Divider()
-            Button("Fetch"){store.fetch()}.disabled(store.busy || store.snapshot==nil)
-            Button("Pull (fast-forward)"){store.pull()}.disabled(store.busy || store.snapshot==nil)
-            Button("Pull avec rebase"){store.pull(rebase:true)}.disabled(store.busy || store.snapshot==nil)
-            Button("Push"){store.push()}.disabled(store.busy || store.snapshot==nil)
+            Button("Fetch"){store.fetch()}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
+            Button("Pull (fast-forward)"){store.pull()}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
+            Button("Pull avec rebase"){store.pull(rebase:true)}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
+            Button("Push"){store.push()}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
             Divider()
-            Button("Mettre de côté (stash)"){store.stash("")}.disabled(store.busy || store.snapshot?.dirty != true)
+            Button("Mettre de côté (stash)"){store.stash("")}.disabled(store.busy || store.resolutionOpen || store.snapshot?.dirty != true)
         }
         CommandGroup(replacing:.appTermination){
             Button("Quitter Asternod"){NSApp.terminate(nil)}.keyboardShortcut("q",modifiers:.command).disabled(store.busy)

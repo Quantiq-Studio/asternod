@@ -13,6 +13,17 @@ import Foundation
         let raw="before\n<<<<<<< HEAD\nours\n||||||| base\noriginal\n=======\ntheirs\n>>>>>>> branch\nafter\n"
         let parsed=try ConflictDocument.parse(raw)
         try check(parsed.blocks.count==1 && parsed.blocks[0].base==["original"],"diff3 base parsed")
+        let context=parsed.context(for:parsed.blocks[0])
+        try check(context.before==["before"] && context.after==["after",""] && context.labelCurrent=="HEAD" && context.labelIncoming=="branch","context and actual source labels preserved")
+        let unresolved=parsed.preview([:])
+        try check(unresolved.count==3 && unresolved[1].blockID==0 && unresolved[1].lines==nil && unresolved[2].firstLine==nil,"preview hides raw unresolved markers and avoids fabricated line numbers")
+        let resolvedPreview=parsed.preview([0:.incoming])
+        try check(resolvedPreview[1].lines==["theirs"] && resolvedPreview[2].firstLine==3,"resolved preview has exact output lines and line numbers")
+        let pairs=ConflictComparison.align(["left","shared","old","tail"],["right","shared","new","extra","tail"])
+        try check(pairs.compactMap(\.current)==[0,1,2,3] && pairs.compactMap(\.incoming)==[0,1,2,3,4],"alignment preserves every selectable line exactly once")
+        try check(pairs.contains{$0.same && $0.current==1 && $0.incoming==1} && pairs.contains{$0.same && $0.current==3 && $0.incoming==4},"alignment anchors matching lines without losing indices")
+        try check(ConflictComparison.uniqueLineStart(["b","c"],in:"a\nb\nc\n")==2 && ConflictComparison.uniqueLineStart(["a"],in:"a\nb\na\n")==nil,"source line numbers are exact or omitted when ambiguous")
+
         try check(parsed.assemble([0:.current])=="before\nours\nafter\n","choose current preserves context and final newline")
         try check(parsed.assemble([0:.incoming])=="before\ntheirs\nafter\n","choose incoming")
         try check(parsed.assemble([0:.both])=="before\nours\ntheirs\nafter\n","choose both")
@@ -20,10 +31,12 @@ import Foundation
         let mixedRaw="header\n<<<<<<< HEAD\nours1\nours2\n=======\ntheirs1\ntheirs2\n>>>>>>> branch\nfooter\n"
         let mixed=try ConflictDocument.parse(mixedRaw)
         let lineChoices=ConflictLineSelection(current:[1],incoming:[0])
-        try check(mixed.assemble([:],custom:[0:lineChoices])=="header\nours2\ntheirs1\nfooter\n","select independent lines from both sides in deterministic order")
+        let provenance=mixed.blocks[0].output(choice:.unresolved,custom:lineChoices)
+        try check(provenance?.map(\.text)==["theirs1","ours2"] && provenance?.map(\.origin)==[.incoming,.current],"mixed result marks each retained line with its exact source")
+        try check(mixed.assemble([:],custom:[0:lineChoices])=="header\ntheirs1\nours2\nfooter\n","select independent lines from both sides in deterministic order")
         try check(mixed.assemble([:],custom:[0:ConflictLineSelection()])=="header\nfooter\n","explicit removal of block preserves context")
         let allLines=ConflictLineSelection(block:mixed.blocks[0],choice:.both)
-        try check(allLines.lines(in:mixed.blocks[0])==["ours1","ours2","theirs1","theirs2"],"whole block selection is compatible with later line editing")
+        try check(allLines.lines(in:mixed.blocks[0])==["ours1","theirs1","ours2","theirs2"],"custom line selection retains visual row order")
 
         var rejected=false
         do{try ConflictDocument.validateResult(raw)}catch{rejected=true}
@@ -39,6 +52,9 @@ import Foundation
         try g(["add","--","script.sh"]);try g(["commit","-m","Feature"])
         try g(["switch","main"]);try write("script.sh",content("main top","main bottom"));try fm.setAttributes([.posixPermissions:0o755],ofItemAtPath:repo+"/script.sh");try g(["add","--","script.sh"]);try g(["commit","-m","Main"])
         let merge=Git.run(repo,["merge","--no-edit","feature"]);try check(!merge.ok,"merge conflict created")
+        var stageRejected=false
+        do{try GitConflict.validateManualStage(repo,path:"script.sh")}catch{stageRejected=true}
+        try check(stageRejected,"manual stage refuses remaining conflict markers")
         let current=try GitConflict.prepare(repo,path:"script.sh")
         try check(current.operation=="merge" && current.document.blocks.count==2 && current.base?.contains("base top")==true && current.current.contains("main top") && current.incoming.contains("feature top"),"three conflict versions and two blocks correct")
         try check(current.wholeFile(.current)==content("main top","main bottom") && current.wholeFile(.incoming)==content("feature top","feature bottom") && current.wholeFile(.base)==content("base top","base bottom"),"complete-file versions are exact Git blobs")

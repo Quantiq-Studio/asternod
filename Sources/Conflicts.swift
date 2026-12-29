@@ -24,7 +24,7 @@ struct ConflictLineSelection:Equatable,Sendable {
         incoming=choice == .incoming || choice == .both ? Set(block.incoming.indices):[]
     }
     func lines(in block:ConflictBlock)->[String]{
-        block.current.enumerated().filter{current.contains($0.offset)}.map(\.element)+block.incoming.enumerated().filter{incoming.contains($0.offset)}.map(\.element)
+        orderedOutput(in:block).map(\.text)
     }
 }
 enum ConflictFileChoice:String,Sendable {case current,incoming,base
@@ -105,6 +105,16 @@ struct ConflictSnapshot:Sendable {
 }
 struct ConflictResolution:Sendable {let snapshot:ConflictSnapshot;let result:String}
 enum GitConflict {
+    static func validateManualStage(_ repo:String,path:String)throws{
+        let url=try GitDiscard.safeURL(repo,path)
+        guard let attrs=try? FileManager.default.attributesOfItem(atPath:url.path),
+            attrs[.type] as? FileAttributeType == .typeRegular else{return}
+        guard ((attrs[.size] as? NSNumber)?.intValue ?? Int.max)<=500_000 else{throw GitFailure(message:"Fichier en conflit trop volumineux pour la vérification des marqueurs. Utilisez Git dans votre éditeur externe.")}
+        let bytes=try Data(contentsOf:url)
+        guard let text=String(data:bytes,encoding:.utf8),!text.contains("\0") else{return}
+        guard !text.components(separatedBy:"\n").contains(where:ConflictDocument.hasMarker) else{throw GitFailure(message:"Des marqueurs de conflit restent présents. Résolvez le fichier avant de l’indexer.")}
+    }
+
     static func prepare(_ repo:String,path:String)throws->ConflictSnapshot{
         let snap=try GitSnapshot.load(repo)
         guard let file=snap.files.first(where:{$0.path==path}),["UU","AA"].contains(file.code),file.oldPath==nil else{throw GitFailure(message:"Cet éditeur prend en charge les conflits textuels avec deux versions présentes. Les suppressions, renommages ou autres types nécessitent l’éditeur externe.")}

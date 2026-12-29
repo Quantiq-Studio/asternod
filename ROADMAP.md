@@ -1,5 +1,11 @@
 # Asternod — direction produit et benchmark des clients Git
 
+## Mise à jour 0.9.5 — atelier de fusion
+- Inspiré des atouts de [GitKraken](https://help.gitkraken.com/gitkraken-desktop/branching-and-merging/), [VS Code](https://code.visualstudio.com/docs/sourcecontrol/merge-conflicts) et [Tower](https://www.git-tower.com/help/guides/branches-and-tags/merge-conflicts/mac) : comparaison des lignes alignées, navigation par fichier/bloc, aperçu du résultat sans marqueurs, provenance, disposition redimensionnable, validation et passage au fichier suivant.
+- Tests sur merge et rebase synthétiques : sélection mixte dans l'ordre visuel, résultat de fichier entier, retouche manuelle et annulation de confirmation sans perte, indexation ciblée et reprise explicite de Git.
+- Les titres IA utilisent le diff réellement indexé par défaut avec aperçu modifiable et envoi explicite ; aucun contenu non indexé n’entre dans le contexte.
+- Les conflits binaires, changements de type/mode, filtres et encodages spécifiques restent traités dans l’éditeur externe.
+
 ## Audit du 29 décembre 2026
 
 Le cœur doit rester local, rapide, natif et gratuit. Le but n’est pas d’ajouter toutes les fonctions des concurrents, mais de rendre les opérations fréquentes et risquées faciles à comprendre.

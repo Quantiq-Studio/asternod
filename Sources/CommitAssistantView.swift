@@ -29,7 +29,7 @@ struct CommitAISettings:View {
             Section("Message de commit"){
                 Picker("Langue",selection:$language){Text("Anglais").tag("English");Text("Français").tag("Français")}
                 Toggle("Utiliser Conventional Commits",isOn:$conventional)
-                Text("L’assistant ne lit que les changements indexés. Vous choisissez et relisez le texte transmis avant chaque requête ; aucun commit automatique.").font(.caption).foregroundStyle(.secondary)
+                Text("L’assistant analyse le vrai diff des changements indexés pour proposer un titre. Aucune description à rédiger. Vous relisez les données transmises avant chaque requête ; aucun commit automatique.").font(.caption).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped).onAppear{saved=CommitAIKeychain.exists()}
     }
@@ -46,7 +46,7 @@ struct CommitAssistantView:View {
     @AppStorage("commitAIConventional") private var conventional=true
     @State private var draft:CommitAIInput?
     @State private var preview=""
-    @State private var includePatch=false
+    @State private var includePatch=CommitAIInput.defaultIncludePatch
     @State private var loading=true
     @State private var busy=false
     @State private var suggestion=""
@@ -67,7 +67,7 @@ struct CommitAssistantView:View {
             let repo=request.repo
             let result=await Task.detached(priority:.utility){Result{try CommitAIInput.load(repo)}}.value
             loading=false
-            switch result{case .success(let value):draft=value;preview=value.preview(includePatch:false,language:language,conventional:conventional)
+            switch result{case .success(let value):draft=value;preview=value.preview(includePatch:includePatch,language:language,conventional:conventional)
             case .failure(let e):error=e.localizedDescription}
         }
     }
@@ -81,8 +81,8 @@ struct CommitAssistantView:View {
     }
     private func payload(_ draft:CommitAIInput)->some View {
         VStack(alignment:.leading,spacing:9){
-            Toggle("Inclure le diff du code indexé",isOn:$includePatch).disabled(busy).onChange(of:includePatch){_,new in preview=draft.preview(includePatch:new,language:language,conventional:conventional);suggestion=""}
-            Text("Relisez et retirez les données confidentielles ci-dessous avant d’envoyer. Par défaut, seuls les noms de fichiers indexés et leurs statistiques sont inclus.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Analyser le code modifié (diff indexé)",isOn:$includePatch).disabled(busy).onChange(of:includePatch){_,new in preview=draft.preview(includePatch:new,language:language,conventional:conventional);suggestion=""}
+            Text("Le titre sera généré à partir de tes changements indexés ci-dessous, sans description à saisir. Tu peux expurger le code confidentiel ou désactiver son inclusion avant l’envoi.").font(.caption).foregroundStyle(.secondary)
             TextEditor(text:$preview).font(.system(.caption,design:.monospaced)).scrollContentBackground(.hidden).padding(7).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:7)).disabled(busy)
             HStack{Text("Destination : "+(provider.endpoint.isEmpty ? "aucune":provider.endpoint)).font(.caption2).foregroundStyle(.secondary);Spacer();Text("\(preview.count) / 20 000 caractères").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)}
         }
