@@ -1,3 +1,9 @@
+# Asternod 0.9.12 — performance and bilingual interface
+
+- Lower-cost Git snapshots, lightweight repository summaries, precise graph invalidation, cached diff parsing and partial previews, and paused background refresh when the workspace is not visible. Large graph layout is faster and retains less memory.
+- Adaptive local AI context sizing and bounded CPU threads reduce peak memory without truncating the prompt. No model or settings migration required.
+- Interface language setting (French or English), independent of commit-message language. Localized workspace, settings, menus, onboarding, Git actions and diagnostics; user content and Git protocol values remain unchanged. macOS-owned menu items use the OS language.
+
 # Asternod 0.9.11 — stronger local commit prompts
 
 - Dedicated, concise prompts for staged changes; distinguish added/removed lines from context and give custom naming guidelines priority. French requests can use a bounded local translation pass with prefix, numeric and code-span checks; retain the original suggestion with a language warning if translation is not validated. Real offline regression fixtures cover English, French and an explicit ticket-prefix override.

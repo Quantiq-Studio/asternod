@@ -2,7 +2,7 @@
 
 <img src="Assets/Asternod.png" alt="Asternod icon" width="128">
 
-Free and open-source Git client by **Quantiq Studio**. Native SwiftUI, local-first, no account or subscription. Asternod is an independent product by Quantiq Studio; it is not affiliated with or endorsed by the Git Project. French interface; macOS 14+ (Apple Silicon and Intel builds). **Public beta:** back up important work and try Git operations in a disposable repository first.
+Free and open-source Git client by **Quantiq Studio**. Native SwiftUI, local-first, no account or subscription. Asternod is an independent product by Quantiq Studio; it is not affiliated with or endorsed by the Git Project. French/English interface; macOS 14+ (Apple Silicon and Intel builds). **Public beta:** back up important work and try Git operations in a disposable repository first.
 
 [License: MIT](LICENSE) · [Roadmap](ROADMAP.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
@@ -87,7 +87,7 @@ Sur une installation fraîche, un assistant guide la configuration de Git, l’a
 
 Réglages → IA : choisir IA locale Asternod, OpenAI, Claude (API Anthropic, clé distincte dans le Trousseau macOS) ou un modèle Ollama installé sur le serveur local. Les API OpenAI et Anthropic sont distinctes des abonnements ChatGPT et Claude. Vous pouvez enregistrer une consigne personnalisée de nommage dans Réglages → IA (langue, conventions, préfixes, etc.). Elle complète le diff indexé et est visible dans l’aperçu avant chaque envoi. L’assistant est désactivé par défaut ; aucun abonnement Asternod, aucune requête en arrière-plan.
 
-Dans le panneau Commit, le bouton ✨ ouvre l’aperçu modifiable de la requête. Le diff réel des fichiers indexés sert par défaut à générer le titre et sa description facultative, sans description à saisir. Désactivez son inclusion pour ne transmettre que les noms/statistiques ; vérifiez et retirez les données confidentielles avant l’envoi. OpenAI reçoit la requête directement (stockage désactivé dans la demande, politique fournisseur applicable) ; Claude reçoit la requête directement via Anthropic et selon sa politique applicable ; Ollama reçoit la requête sur 127.0.0.1, choisissez un modèle local et désactivez le cloud si nécessaire. Le résultat est un titre et une description modifiables ; vous restez seul responsable de la validation du commit.
+Dans le panneau Commit, le bouton ✨ ouvre l’aperçu modifiable de la requête. Le diff réel des fichiers indexés sert par défaut à générer le titre et sa description facultative, sans description à saisir. Désactivez son inclusion pour ne transmettre que les noms/statistiques ; vérifiez et retirez les données confidentielles avant l’envoi. OpenAI reçoit la requête directement (stockage désactivé dans la demande, politique fournisseur applicable) ; Claude reçoit la requête directement via Anthropic et selon sa politique applicable ; Ollama reçoit la requête sur 127.0.0.1, choisissez un modèle local et désactivez le cloud si nécessaire. Le résultat est un titre et une description modifiables ; vous restez seul responsable de la validation du commit. La langue de l’interface (Réglages → Général) est indépendante de la langue des messages de commit (Réglages → IA). Consultez [les mesures de performance](docs/PERFORMANCE.md).
 
 ## Récupération et historique des fichiers
 
