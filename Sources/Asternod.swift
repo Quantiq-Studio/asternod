@@ -86,6 +86,41 @@ struct DiffLegend:View{
     let adds:Int;let removes:Int
     var body:some View{HStack(spacing:12){Label(L10n.text("\(adds) ajoutée\(adds == 1 ? "":"s")", "\(adds) added"),systemImage:"plus.circle.fill").foregroundStyle(successColor);Label(L10n.text("\(removes) supprimée\(removes == 1 ? "":"s")", "\(removes) removed"),systemImage:"minus.circle.fill").foregroundStyle(.red)}.font(.caption.weight(.medium))}
 }
+/// A tiny first-responder bridge: Copy is a native edit-menu action even when
+/// the visible rows are SwiftUI buttons. It never captures typing elsewhere.
+private struct ReviewCopyFocus:NSViewRepresentable {
+    let request:Int
+    let canCopy:Bool
+    let onCopy:()->Void
+    let onClear:()->Void
+    final class Responder:NSView,NSUserInterfaceValidations {
+        var request=0
+        var canCopy=false
+        var onCopy:(()->Void)?
+        var onClear:(()->Void)?
+        override var acceptsFirstResponder:Bool{true}
+        @objc func copy(_ sender:Any?){if canCopy{onCopy?()}}
+        func validateUserInterfaceItem(_ item:NSValidatedUserInterfaceItem)->Bool {
+            item.action == #selector(copy(_:)) && canCopy
+        }
+        override func keyDown(with event:NSEvent){
+            if event.keyCode==53{onClear?();return}
+            super.keyDown(with:event)
+        }
+    }
+    func makeNSView(context:Context)->Responder {
+        let v=Responder();v.request=request;return v
+    }
+    func updateNSView(_ v:Responder,context:Context){
+        v.canCopy=canCopy;v.onCopy=onCopy;v.onClear=onClear
+        guard v.request != request else{return}
+        v.request=request
+        DispatchQueue.main.async{[weak v] in
+            guard let v,v.request==request else{return}
+            v.window?.makeFirstResponder(v)
+        }
+    }
+}
 struct DiffDisplay:View {
     let diff:String
     var generated:GeneratedArtifact?=nil
@@ -93,9 +128,14 @@ struct DiffDisplay:View {
     @AppStorage("diffSideBySide") private var split=false
     @AppStorage("diffFontSize") private var codeSize=11.0
     @AppStorage("diffLineNumbers") private var lineNumbers=true
+    @AppStorage(L10n.storageKey) private var interfaceLanguage=InterfaceLanguage.french
     @State private var prepared:ReviewDiffPresentation?
+    @State private var selection=ReviewLineSelection()
+    @State private var copied=false
+    @State private var focusRequest=0
     private var preparationKey:ReviewDiffPresentation.Key{ReviewDiffPresentation.Key(raw:diff,sideBySide:split)}
     var body:some View{
+        let _ = interfaceLanguage
         Group{
             if let prepared,prepared.key==preparationKey{rendered(prepared)}
             else{ProgressView().frame(maxWidth:.infinity,maxHeight:.infinity)}
@@ -104,40 +144,155 @@ struct DiffDisplay:View {
             let worker=Task.detached(priority:.utility){ReviewDiffPresentation.prepare(key,reusing:previous)}
             let result=await worker.value
             if !Task.isCancelled{prepared=result}
-        }
+        }.onChange(of:diff){_,_ in selection.clear();copied=false}
+    }
+    private func copy(_ text:String){
+        // Empty source lines are valid clipboard selections.
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text,forType:.string)
+        copied=true
+    }
+    private func choose(_ line:ReviewDiffLine,scope:ReviewSelectionScope,data:ReviewDiffPresentation){
+        let modifiers=(NSApp.currentEvent?.modifierFlags ?? []).union(NSEvent.modifierFlags)
+        // Each row has an explicit selection mark; a normal click toggles it
+        // too, so selecting multiple lines never depends on holding a key.
+        selection.click(line.id,in:data.lines,scope:scope,extend:modifiers.contains(.shift),toggle:modifiers.contains(.command) || !modifiers.contains(.shift))
+        copied=false
+        focusRequest &+= 1
+    }
+    private func select(_ lines:[ReviewDiffLine]){
+        selection.replace(with:lines)
+        copied=false
+        focusRequest &+= 1
+    }
+    private func copySelection(_ data:ReviewDiffPresentation,markers:Bool=false,ids:Set<Int>?=nil){
+        copy(selection.copyText(from:data.lines,withMarkers:markers,only:ids))
+    }
+    @ViewBuilder private func rowActions(_ line:ReviewDiffLine,data:ReviewDiffPresentation)->some View {
+        let ids=selection.ids.contains(line.id) ? selection.ids:[line.id]
+        Button(L10n.text("Copier le code", "Copy code")){copySelection(data,ids:ids)}
+        Button(L10n.text("Copier avec + / −", "Copy with + / −")){copySelection(data,markers:true,ids:ids)}
+        Divider()
+        Button(L10n.text("Copier le diff affiché", "Copy displayed diff")){copy(diff)}
+        Button(L10n.text("Sélectionner toutes les modifications", "Select all changes")){select(data.lines.filter{$0.addition || $0.deletion})}
+        Button(L10n.text("Effacer la sélection", "Clear selection")){selection.clear();copied=false}.disabled(selection.ids.isEmpty)
+    }
+    private func actionBar(_ data:ReviewDiffPresentation)->some View{
+        HStack(spacing:8){
+            Image(systemName:selection.ids.isEmpty ? "cursorarrow.click.2":"checkmark.square.fill").foregroundStyle(selection.ids.isEmpty ? Color.secondary:accent)
+            Text(selection.ids.isEmpty ? L10n.text("Cliquer pour sélectionner", "Click to select lines"):L10n.text("\(selection.ids.count) sélectionnée(s)", "\(selection.ids.count) selected"))
+                .font(.caption.weight(.medium)).lineLimit(1)
+                .help(L10n.text("Clic : ajouter/retirer une ligne · ⇧ clic : plage. En côte à côte, ⇧ sélectionne dans une colonne.", "Click: add/remove a line · Shift-click: range. In side-by-side mode, Shift selects within one column."))
+            Spacer(minLength:2)
+            if !selection.ids.isEmpty{
+                Button{selection.clear();copied=false}label:{Image(systemName:"xmark.circle.fill").foregroundStyle(.secondary)}
+                    .buttonStyle(.borderless).help(L10n.text("Effacer la sélection", "Clear selection")).accessibilityLabel(L10n.text("Effacer la sélection", "Clear selection"))
+            }
+            Menu {
+                Button(L10n.text("Toutes les modifications", "All changes")){select(data.lines.filter{$0.addition || $0.deletion})}
+                Button(L10n.text("Tous les ajouts", "All additions")){select(data.lines.filter(\.addition))}.disabled(data.additions==0)
+                Button(L10n.text("Toutes les suppressions", "All deletions")){select(data.lines.filter(\.deletion))}.disabled(data.deletions==0)
+                Button(L10n.text("Toutes les lignes affichées", "All displayed lines")){select(data.lines)}
+                Divider()
+                Button(L10n.text("Effacer la sélection", "Clear selection")){selection.clear();copied=false}.disabled(selection.ids.isEmpty)
+            } label:{Image(systemName:"checklist").accessibilityLabel(L10n.text("Options de sélection", "Selection options"))}
+                .menuStyle(.borderlessButton).fixedSize().help(L10n.text("Options de sélection", "Selection options"))
+            Menu {
+                Button(L10n.text("Copier le code sélectionné (⌘C)", "Copy selected code (⌘C)")){copySelection(data)}.disabled(selection.ids.isEmpty)
+                Button(L10n.text("Copier la sélection avec + / −", "Copy selection with + / −")){copySelection(data,markers:true)}.disabled(selection.ids.isEmpty)
+                Divider()
+                Button(L10n.text("Copier tous les ajouts", "Copy all additions")){copySelection(data,ids:Set(data.lines.filter(\.addition).map(\.id)))}.disabled(data.additions==0)
+                Button(L10n.text("Copier toutes les suppressions", "Copy all deletions")){copySelection(data,ids:Set(data.lines.filter(\.deletion).map(\.id)))}.disabled(data.deletions==0)
+                Button(L10n.text("Copier le diff affiché", "Copy displayed diff")){copy(diff)}
+            }label:{Label(copied ? L10n.text("Copié", "Copied"):L10n.text("Copier", "Copy"),systemImage:copied ? "checkmark":"doc.on.doc").font(.caption.weight(.medium))}
+                .menuStyle(.borderlessButton).fixedSize().help(L10n.text("Copier le code ou les différences", "Copy code or diff"))
+        }.padding(.horizontal,9).padding(.vertical,6).background(.bar)
     }
     private func rendered(_ data:ReviewDiffPresentation)->some View{
-        let source=data.lines
-        return VStack(spacing:0){
+        VStack(spacing:0){
             if data.binary{BinaryExplanation(raw:diff,generated:generated,kind:kind)}else{
-            if data.hasTextChanges{
-                HStack{DiffLegend(adds:data.additions,removes:data.deletions);Spacer();Picker(L10n.text("Affichage", "Display"),selection:$split){Text(L10n.text("Unifié", "Unified")).tag(false);Text(L10n.text("Côte à côte", "Side by side")).tag(true)}.labelsHidden().pickerStyle(.segmented).frame(width:190)}.padding(.horizontal,9).padding(.vertical,6);Divider()
+                if data.hasTextChanges{
+                    HStack{
+                        DiffLegend(adds:data.additions,removes:data.deletions)
+                        Spacer(minLength:3)
+                        Picker(L10n.text("Affichage", "Display"),selection:$split){
+                            Text(L10n.text("Unifié", "Unified")).tag(false)
+                            Text(L10n.text("Côte à côte", "Side by side")).tag(true)
+                        }.labelsHidden().pickerStyle(.segmented).frame(width:190)
+                    }.padding(.horizontal,9).padding(.vertical,6)
+                    Divider()
+                    actionBar(data)
+                    Divider()
+                }else if !diff.isEmpty{
+                    HStack{Spacer();Button{copy(diff)}label:{Label(copied ? L10n.text("Copié", "Copied"):L10n.text("Copier le diff affiché", "Copy displayed diff"),systemImage:"doc.on.doc")}.buttonStyle(.borderless).font(.caption)}.padding(7);Divider()
+                }
+                if data.key.sideBySide && data.hasTextChanges{splitRows(data)}
+                else{unifiedRows(data)}
             }
-            if data.key.sideBySide && data.hasTextChanges{
-                GeometryReader{geo in ScrollView{
-                    let width=max(125,(geo.size.width-1)/2)
-                    LazyVStack(alignment:.leading,spacing:0){HStack(spacing:1){Text(L10n.text("AVANT", "BEFORE")).frame(width:width,alignment:.leading).foregroundStyle(.red);Text(L10n.text("APRÈS", "AFTER")).frame(width:width,alignment:.leading).foregroundStyle(successColor)}.font(.caption2.weight(.semibold)).padding(.vertical,6).background(.bar)
-                        ForEach(data.pairs){r in
-                            if let header=r.header{Text(header.isEmpty ? " ":header).font(.system(size:10,design:.monospaced)).foregroundStyle(header.hasPrefix("@@") ? accent:.secondary).padding(.horizontal,8).padding(.vertical,4).frame(maxWidth:.infinity,alignment:.leading).background(accent.opacity(header.hasPrefix("@@") ? 0.06:0))}
-                            else{HStack(alignment:.top,spacing:1){diffCell(r.left,left:true,width:width);diffCell(r.right,left:false,width:width)}.background(Color.primary.opacity(0.07))}
-                        }
-                    }
-                }}
-            }else{
-                GeometryReader{geo in ScrollView([.vertical,.horizontal]){LazyVStack(alignment:.leading,spacing:0){ForEach(source){l in
-                    let added=l.addition || (l.text.hasPrefix("+") && !l.text.hasPrefix("+++"))
-                    let removed=l.deletion || (l.text.hasPrefix("-") && !l.text.hasPrefix("---"))
-                    let hunk=l.text.hasPrefix("@@")
-                    HStack(spacing:0){if lineNumbers && (!l.old.isEmpty || !l.new.isEmpty || hunk){Text(l.old).frame(width:36,alignment:.trailing);Text(l.new).frame(width:36,alignment:.trailing)}else{Color.clear.frame(width:6,height:1)};Text(l.text.isEmpty ? " ":l.text).foregroundStyle(added ? successColor:removed ? Color.red:hunk ? accent:.primary).padding(.leading,11).frame(minWidth:300,alignment:.leading).fixedSize(horizontal:true,vertical:false);Spacer(minLength:12)}.font(.system(size:CGFloat(AsternodPreferences.fontSize(codeSize)),design:.monospaced)).foregroundStyle(.secondary).frame(minWidth:geo.size.width,alignment:.leading).padding(.vertical,2).background(added ? successColor.opacity(0.10):removed ? Color.red.opacity(0.09):hunk ? accent.opacity(0.07):Color.clear)
-                }}.frame(minWidth:geo.size.width,alignment:.leading).padding(.vertical,8)}}
-            }
-            }
-        }.textSelection(.enabled)
+        }
+        .background(alignment:.topLeading){
+            ReviewCopyFocus(request:focusRequest,canCopy:!selection.ids.isEmpty,onCopy:{copySelection(data)},onClear:{selection.clear();copied=false})
+                .frame(width:1,height:1).allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
-    func diffCell(_ l:ReviewDiffLine?,left:Bool,width:CGFloat)->some View {
+    private func splitRows(_ data:ReviewDiffPresentation)->some View{
+        GeometryReader{geo in ScrollView{
+            let width=max(125,(geo.size.width-1)/2)
+            LazyVStack(alignment:.leading,spacing:0){
+                HStack(spacing:1){Text(L10n.text("AVANT", "BEFORE")).frame(width:width,alignment:.leading).foregroundStyle(.red);Text(L10n.text("APRÈS", "AFTER")).frame(width:width,alignment:.leading).foregroundStyle(successColor)}.font(.caption2.weight(.semibold)).padding(.vertical,6).background(.bar)
+                ForEach(data.pairs){r in
+                    if let header=r.header{Text(header.isEmpty ? " ":header).font(.system(size:10,design:.monospaced)).foregroundStyle(header.hasPrefix("@@") ? accent:.secondary).padding(.horizontal,8).padding(.vertical,4).frame(maxWidth:.infinity,alignment:.leading).background(accent.opacity(header.hasPrefix("@@") ? 0.06:0))}
+                    else{HStack(alignment:.top,spacing:1){diffCell(r.left,left:true,width:width,data:data);diffCell(r.right,left:false,width:width,data:data)}.background(Color.primary.opacity(0.07))}
+                }
+            }
+        }}
+    }
+    private func unifiedRows(_ data:ReviewDiffPresentation)->some View{
+        GeometryReader{geo in ScrollView([.vertical,.horizontal]){
+            LazyVStack(alignment:.leading,spacing:0){ForEach(data.lines){l in
+                if l.selectable{
+                    Button{choose(l,scope:.unified,data:data)}label:{unifiedLine(l,width:geo.size.width)}
+                        .buttonStyle(.plain)
+                        .accessibilityValue(selection.ids.contains(l.id) ? L10n.text("Sélectionnée", "Selected"):L10n.text("Non sélectionnée", "Not selected"))
+                        .contextMenu{rowActions(l,data:data)}
+                }else{unifiedLine(l,width:geo.size.width).textSelection(.enabled)}
+            }}.frame(minWidth:geo.size.width,alignment:.leading).padding(.vertical,8)
+        }}
+    }
+    private func unifiedLine(_ l:ReviewDiffLine,width:CGFloat)->some View{
+        let added=l.addition,removed=l.deletion,hunk=l.text.hasPrefix("@@")
+        let chosen=selection.ids.contains(l.id)
+        return HStack(spacing:0){
+            selectionMark(chosen,available:l.selectable)
+            if lineNumbers && (l.selectable || hunk){Text(l.old).frame(width:36,alignment:.trailing);Text(l.new).frame(width:36,alignment:.trailing)}
+            else{Color.clear.frame(width:6,height:1)}
+            Text(l.text.isEmpty ? " ":l.text).foregroundStyle(added ? successColor:removed ? Color.red:hunk ? accent:.primary).padding(.leading,11).frame(minWidth:300,alignment:.leading).fixedSize(horizontal:true,vertical:false)
+            Spacer(minLength:12)
+        }.font(.system(size:CGFloat(AsternodPreferences.fontSize(codeSize)),design:.monospaced)).foregroundStyle(.secondary)
+            .frame(minWidth:width,alignment:.leading).padding(.vertical,2)
+            .background(chosen ? accent.opacity(0.20):added ? successColor.opacity(0.10):removed ? Color.red.opacity(0.09):hunk ? accent.opacity(0.07):Color.clear)
+            .contentShape(Rectangle())
+    }
+    private func selectionMark(_ selected:Bool,available:Bool)->some View{
+        Group{if available{Image(systemName:selected ? "checkmark.circle.fill":"circle").font(.system(size:10)).foregroundStyle(selected ? accent:Color.secondary.opacity(0.36))}else{Color.clear}}
+            .frame(width:20,height:12).accessibilityHidden(true)
+    }
+    @ViewBuilder private func diffCell(_ l:ReviewDiffLine?,left:Bool,width:CGFloat,data:ReviewDiffPresentation)->some View{
+        if let l,l.selectable{
+            Button{choose(l,scope:left ? .before:.after,data:data)}label:{cellContent(l,left:left,width:width)}
+                .buttonStyle(.plain).accessibilityValue(selection.ids.contains(l.id) ? L10n.text("Sélectionnée", "Selected"):L10n.text("Non sélectionnée", "Not selected"))
+                .contextMenu{rowActions(l,data:data)}
+        }else{cellContent(l,left:left,width:width)}
+    }
+    private func cellContent(_ l:ReviewDiffLine?,left:Bool,width:CGFloat)->some View {
         let changed=l?.addition == true || l?.deletion == true
         let color:Color=left ? .red:successColor
-        return HStack(alignment:.top,spacing:5){if lineNumbers{Text(left ? l?.old ?? "":l?.new ?? "").font(.caption2.monospaced()).foregroundStyle(.secondary).frame(width:28,alignment:.trailing)};Text(l.map{String($0.text.dropFirst())} ?? " ").font(.system(size:CGFloat(AsternodPreferences.fontSize(codeSize)),design:.monospaced)).foregroundStyle(changed ? color:.primary).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)}.padding(.vertical,3).padding(.trailing,5).frame(width:width,alignment:.leading).background(l==nil ? panelColor:changed ? color.opacity(0.09):panelColor)
+        let chosen=l.map{selection.ids.contains($0.id)} ?? false
+        return HStack(alignment:.top,spacing:5){
+            selectionMark(chosen,available:l?.selectable == true)
+            if lineNumbers{Text(left ? l?.old ?? "":l?.new ?? "").font(.caption2.monospaced()).foregroundStyle(.secondary).frame(width:28,alignment:.trailing)}
+            Text(l.map{String($0.text.dropFirst())} ?? " ").font(.system(size:CGFloat(AsternodPreferences.fontSize(codeSize)),design:.monospaced)).foregroundStyle(changed ? color:.primary).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
+        }.padding(.vertical,3).padding(.trailing,5).frame(width:width,alignment:.leading).background(chosen ? accent.opacity(0.20):l==nil ? panelColor:changed ? color.opacity(0.09):panelColor).contentShape(Rectangle())
     }
 }
 struct ReviewFileRow:View{
@@ -182,7 +337,7 @@ struct ReviewContent:View{
                     if let f=selected{
                         HStack(spacing:8){FileKindIcon(kind:f.kind,size:31);VStack(alignment:.leading,spacing:3){Text(URL(fileURLWithPath:f.path).lastPathComponent).font(.headline).lineLimit(1);Text(f.oldPath.map{"\($0) → \(f.path)"} ?? f.path).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)};Spacer();Text(f.kind.title).font(.caption.weight(.semibold)).foregroundStyle(f.kind.color);LineDelta(adds:f.additions,deletes:f.deletions,binary:f.binary);FocusDiffButton(focused:$focusDiff)}.padding(10);Divider()
                         if f.binary {BinaryExplanation(raw:preview,generated:GeneratedArtifact.detect(f.path),kind:f.kind).id(f.id)}
-                        else {DiffDisplay(diff:preview,kind:f.kind).id(f.id)}
+                        else {DiffDisplay(diff:preview,kind:f.kind).id((review.base ?? "")+review.target+f.id)}
                     }else{VStack(spacing:8){Image(systemName:"doc.text.magnifyingglass").font(.system(size:30,weight:.ultraLight)).foregroundStyle(accent);Text(L10n.text("Choisissez un fichier", "Choose a file")).font(.headline);Text(L10n.text("Inspectez les lignes ajoutées et supprimées.", "Inspect added and deleted lines.")).font(.caption).foregroundStyle(.secondary)}.frame(maxWidth:.infinity,maxHeight:.infinity)}
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }}
@@ -200,7 +355,7 @@ struct PartialReviewPanel:View{
         VStack(spacing:0){
             HStack(spacing:8){
                 Image(systemName:"checkmark.square").foregroundStyle(accent);Text(L10n.text("Choisir les lignes", "Choose lines")).font(.caption.weight(.semibold))
-                Spacer();Text("\(selected.count) / \(patch.selectable.count) lignes").font(.caption.monospaced()).foregroundStyle(.secondary)
+                Spacer();Text(L10n.text("\(selected.count) / \(patch.selectable.count) lignes", "\(selected.count) / \(patch.selectable.count) lines")).font(.caption.monospaced()).foregroundStyle(.secondary)
                 Picker("Mode",selection:$compare){Text(L10n.text("Sélection", "Selection")).tag(false);Text(L10n.text("Comparer", "Compare")).tag(true)}.labelsHidden().pickerStyle(.segmented).frame(width:150)
             }.padding(.horizontal,10).padding(.vertical,7)
             if !compare{HStack{DiffLegend(adds:patch.hunks.flatMap(\.lines).filter{$0.kind == .added}.count,removes:patch.hunks.flatMap(\.lines).filter{$0.kind == .removed}.count);Spacer();if lineNumbers{Text(L10n.text("Ancienne → nouvelle ligne", "Old → new line")).font(.caption2).foregroundStyle(.secondary)}}.padding(.horizontal,10).padding(.bottom,6)}
@@ -228,7 +383,7 @@ struct PartialReviewPanel:View{
                 Button(selected == patch.selectable ? L10n.text("Tout désélectionner", "Deselect all"):L10n.text("Tout sélectionner", "Select all")){selected = selected == patch.selectable ? []:patch.selectable}.buttonStyle(.borderless)
                 Spacer(minLength:4)
                 if !staged {Button(L10n.text("Écarter…", "Discard…"),role:.destructive){onAction(selected,.discard)}.disabled(selected.isEmpty || isBusy).help(L10n.text("Supprime définitivement les changements sélectionnés du fichier de travail après confirmation", "Permanently discards selected working file changes after confirmation"))}
-                Button{onAction(selected,staged ? .unstage:.stage)}label:{Label(staged ? L10n.text("Désindexer \(selected.count) ligne(s)", "Unstage \(selected.count) line(s)"):"Indexer \(selected.count) ligne(s)",systemImage:staged ? "minus.circle":"plus.circle")}.buttonStyle(.borderedProminent).disabled(selected.isEmpty || isBusy)
+                Button{onAction(selected,staged ? .unstage:.stage)}label:{Label(staged ? L10n.text("Désindexer \(selected.count) ligne(s)", "Unstage \(selected.count) line(s)"):L10n.text("Indexer \(selected.count) ligne(s)", "Stage \(selected.count) line(s)"),systemImage:staged ? "minus.circle":"plus.circle")}.buttonStyle(.borderedProminent).disabled(selected.isEmpty || isBusy)
             }.padding(9).background(.bar)
         }.onChange(of:raw){_,_ in selected=[]}
     }
@@ -860,7 +1015,7 @@ struct WorkspaceView:View {
                 HStack(spacing:8){FileKindIcon(kind:f.kind,size:26);VStack(alignment:.leading,spacing:3){Text(URL(fileURLWithPath:f.path).lastPathComponent).font(.subheadline.weight(.semibold)).lineLimit(1);Text(f.oldPath.map{"\($0) → \(f.path)"} ?? f.path).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1)};Spacer(minLength:3);FocusDiffButton(focused:$focusDiff)}.padding(10)
                 Divider()
                 let raw=tab == .branches ? branchPreview:commitPreview
-                if f.binary{BinaryExplanation(raw:raw,generated:GeneratedArtifact.detect(f.path),kind:f.kind).id(f.id)}else{DiffDisplay(diff:raw,kind:f.kind).id(f.id)}
+                if f.binary{BinaryExplanation(raw:raw,generated:GeneratedArtifact.detect(f.path),kind:f.kind).id(f.id)}else{DiffDisplay(diff:raw,kind:f.kind).id((tab == .branches ? (branchReview?.base ?? "")+(branchReview?.target ?? ""):(commitReview?.target ?? ""))+f.id)}
             }else{ContentUnavailableView(L10n.text("Choisissez un fichier", "Choose a file"),systemImage:"doc.text.magnifyingglass").frame(maxWidth:.infinity,maxHeight:.infinity)}
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }

@@ -1,3 +1,7 @@
+# Asternod 0.9.13 — selectable historical diffs
+
+- Click to toggle multiple individual lines, Shift-click a range, or Command-click non-adjacent lines in unified and side-by-side file diffs. The selection toolbar and contextual menus copy code without markers, excerpts with diff markers, additions, deletions or the displayed diff. Historical review stays read-only; partial staging remains a separate working-tree action. French and English labels.
+
 # Asternod 0.9.12 — performance and bilingual interface
 
 - Lower-cost Git snapshots, lightweight repository summaries, precise graph invalidation, cached diff parsing and partial previews, and paused background refresh when the workspace is not visible. Large graph layout is faster and retains less memory.

@@ -81,6 +81,35 @@ struct ReviewDiffLine:Identifiable,Sendable {
     let id:Int;let old:String;let new:String;let text:String
     var addition:Bool{!new.isEmpty && old.isEmpty};var deletion:Bool{!old.isEmpty && new.isEmpty}
     var context:Bool{!old.isEmpty && !new.isEmpty}
+    var selectable:Bool{addition || deletion || context}
+}
+/// Selection of actual content lines, not diff headers or missing-newline markers.
+enum ReviewSelectionScope:Sendable { case unified,before,after }
+struct ReviewLineSelection:Sendable {
+    private(set) var ids:Set<Int>=[]
+    private var anchor:Int?
+    mutating func clear(){ids=[];anchor=nil}
+    mutating func replace(with lines:[ReviewDiffLine]){
+        ids=Set(lines.filter(\.selectable).map(\.id));anchor=nil
+    }
+    mutating func click(_ id:Int,in lines:[ReviewDiffLine],scope:ReviewSelectionScope = .unified,extend:Bool=false,toggle:Bool=false){
+        let candidates=lines.filter { line in
+            line.selectable && (scope == .unified || (scope == .before && !line.old.isEmpty) || (scope == .after && !line.new.isEmpty))
+        }.map(\.id)
+        guard let end=candidates.firstIndex(of:id) else{return}
+        if extend,let anchor,let start=candidates.firstIndex(of:anchor){
+            let span=Set(candidates[min(start,end)...max(start,end)])
+            if toggle{ids.formUnion(span)}else{ids=span}
+        }else{
+            if toggle{if ids.contains(id){ids.remove(id)}else{ids.insert(id)}}else{ids=[id]}
+            anchor=id
+        }
+    }
+    func copyText(from lines:[ReviewDiffLine],withMarkers:Bool=false,only override:Set<Int>?=nil)->String {
+        let copyIDs=override ?? ids
+        // Preserve patch/source order, exact whitespace and blank lines; exclude headers.
+        return lines.filter{$0.selectable && copyIDs.contains($0.id)}.map{withMarkers ? $0.text:String($0.text.dropFirst())}.joined(separator:"\n")
+    }
 }
 struct ReviewDiffPair:Identifiable,Sendable {
     let id:Int;let left:ReviewDiffLine?;let right:ReviewDiffLine?;let header:String?
