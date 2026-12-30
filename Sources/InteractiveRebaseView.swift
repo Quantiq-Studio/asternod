@@ -118,9 +118,9 @@ struct InteractiveRebaseView:View {
                 }.labelsHidden().frame(width:176).help(entry.action.explanation)
                 VStack(spacing:2){
                     Button{move(entry,delta:-1)}label:{Image(systemName:"chevron.up").font(.caption)}.disabled(index==0)
-                        .help(L10n.text("Monter ce commit", "Move commit up"))
+                        .iconHelp(L10n.text("Monter ce commit", "Move commit up"))
                     Button{move(entry,delta:1)}label:{Image(systemName:"chevron.down").font(.caption)}.disabled(index==count-1)
-                        .help(L10n.text("Descendre ce commit", "Move commit down"))
+                        .iconHelp(L10n.text("Descendre ce commit", "Move commit down"))
                 }.buttonStyle(.borderless)
             }
             if entry.action != .pick {

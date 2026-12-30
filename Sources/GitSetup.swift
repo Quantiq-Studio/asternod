@@ -89,7 +89,7 @@ struct GitSetupView:View {
                     TextField(field.title,text:draft).textFieldStyle(.roundedBorder).frame(maxWidth:245)
                 }
                 Button(L10n.text("OK", "OK")){propose(field,clear:false)}.disabled(!canSave)
-                Button{propose(field,clear:true)}label:{Image(systemName:"arrow.uturn.backward")}.buttonStyle(.borderless).help(L10n.text("Effacer la valeur définie dans cette portée", "Clear value set at this scope")).disabled(!canClear)
+                Button{propose(field,clear:true)}label:{Image(systemName:"arrow.uturn.backward")}.buttonStyle(.borderless).disabled(!canClear).iconHelp(L10n.text("Effacer la valeur définie dans cette portée", "Clear value set at this scope"))
             }
             if let value{Text(value.direct.isEmpty ? "Hérité : \(value.effective ?? "non défini")":value.direct.count>1 ? L10n.text("Plusieurs valeurs définies · enregistrer les remplacera", "Multiple values defined · saving replaces them"):L10n.text("Défini dans cette portée", "Set at this scope")).font(.caption2).foregroundStyle(.secondary)}
             Text(field.detail).font(.caption2).foregroundStyle(.secondary)

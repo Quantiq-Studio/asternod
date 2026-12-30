@@ -1,3 +1,7 @@
+# Asternod 0.9.16 — discoverable icon controls
+
+- Bilingual native hover help and accessible names for icon-only Git commands, history search/navigation, filters, repository actions, diff staging, conflict and stash tools. Interactive rebase explains why it is unavailable; configured shortcuts appear when active. No change to Git command behavior.
+
 # Asternod 0.9.15 — repository access recovery
 
 - Git subprocesses start from a safe directory, then enter the selected repository explicitly. Local access failures show a bilingual recovery view with folder authorization, macOS Files & Folders settings and read-only retry. Background polling pauses for denied repositories; interrupted mutations are never replayed. A stable signed build remains necessary to reduce macOS permission prompts across updates.
