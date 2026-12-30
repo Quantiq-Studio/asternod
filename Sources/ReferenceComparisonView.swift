@@ -29,8 +29,7 @@ private struct ReferenceInputField:View {
                     .accessibilityLabel(title)
                 Button{query="";pickerOpen=true}label:{
                     Image(systemName:"chevron.down").font(.caption.weight(.semibold))
-                }.buttonStyle(.borderless).help(L10n.text("Choisir une référence", "Choose reference"))
-                    .accessibilityLabel("Choisir "+title.lowercased())
+                }.buttonStyle(.borderless).iconHelp(L10n.text("Choisir une référence : ", "Choose reference: ")+title)
                     .popover(isPresented:$pickerOpen,arrowEdge:.bottom){selector}
             }.padding(9).background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:8))
                 .overlay(RoundedRectangle(cornerRadius:8).strokeBorder(Color.primary.opacity(0.08)))
@@ -175,7 +174,7 @@ struct ReferenceComparisonView:View {
                 Spacer(minLength:8)
                 if loadingRefs{ProgressView().controlSize(.small)}
                 Button{Task{await loadRefs()}}label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.borderless)
-                    .help(L10n.text("Relire les références locales", "Reload local references")).disabled(loadingRefs || comparing)
+                    .disabled(loadingRefs || comparing).iconHelp(L10n.text("Relire les références locales", "Reload local references"))
             }
             if !refsError.isEmpty {
                 Label(refsError,systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange).lineLimit(2)
@@ -190,7 +189,7 @@ struct ReferenceComparisonView:View {
             Button{
                 NSPasteboard.general.clearContents();NSPasteboard.general.setString(commit.hash,forType:.string)
             }label:{Image(systemName:"doc.on.doc").font(.caption2)}
-                .buttonStyle(.borderless).help(L10n.text("Copier le SHA complet : ", "Copy full SHA: ")+commit.hash)
+                .buttonStyle(.borderless).iconHelp(L10n.text("Copier le SHA complet : ", "Copy full SHA: ")+commit.hash)
         }.padding(.horizontal,8).padding(.vertical,6)
             .background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:6)).help(commit.hash)
     }
@@ -270,7 +269,7 @@ struct ReferenceComparisonView:View {
             HStack(spacing:6){
                 Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
                 TextField(L10n.text("Filtrer les fichiers…", "Filter files…"),text:$fileFilter).textFieldStyle(.plain).font(.caption)
-                if !fileFilter.isEmpty{Button{fileFilter=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
+                if !fileFilter.isEmpty{Button{fileFilter=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary).iconHelp(L10n.text("Effacer le filtre des fichiers", "Clear file filter"))}
             }.padding(7).background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:6))
                 .padding(.horizontal,10).padding(.bottom,8)
             Divider()

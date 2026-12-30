@@ -75,7 +75,7 @@ struct StashPreviewView:View {
             }
             Spacer()
             Button{dismiss()}label:{Image(systemName:"xmark.circle.fill").font(.title3).foregroundStyle(.secondary)}
-                .buttonStyle(.borderless).help(L10n.text("Fermer", "Close")).accessibilityLabel(L10n.text("Fermer l’aperçu", "Close preview"))
+                .buttonStyle(.borderless).iconHelp(L10n.text("Fermer l’aperçu du stash", "Close stash preview"))
         }.padding(17)
     }
     private func color(_ scope:StashScope)->Color{
@@ -112,7 +112,7 @@ struct StashPreviewView:View {
             HStack(spacing:8){
                 Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
                 TextField(L10n.text("Filtrer les fichiers…", "Filter files…"),text:$search).textFieldStyle(.plain).font(.subheadline)
-                if !search.isEmpty{Button{search=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary)}
+                if !search.isEmpty{Button{search=""}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).foregroundStyle(.secondary).iconHelp(L10n.text("Effacer le filtre des fichiers", "Clear file filter"))}
             }.padding(9).background(Color.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:7)).padding(10)
             Divider()
             if visibleFiles.isEmpty{

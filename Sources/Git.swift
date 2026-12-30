@@ -11,6 +11,9 @@ enum Git {
         let p = Process()
         guard let binary=executable ?? GitInstallation.resolve() else{return GitOutput(status:-1,text:"Git est introuvable. Ouvrez Réglages → Git pour le détecter ou l’installer.")}
         p.executableURL = URL(fileURLWithPath:binary)
+        // Do not inherit a protected or deleted launch directory. Git enters the
+        // explicitly selected repository using -C, so a denied repo still fails safely.
+        p.currentDirectoryURL = URL(fileURLWithPath:"/",isDirectory:true)
         p.arguments = ["-C", repo, "-c", "core.quotepath=false"] + (read ? ["--no-optional-locks"] : []) + args
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")

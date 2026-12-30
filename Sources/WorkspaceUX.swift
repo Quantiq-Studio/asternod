@@ -117,3 +117,26 @@ enum QuickSearch{
         return matches.sorted{$0.1==$1.1 ? $0.0<$1.0 : $0.1>$1.1}.map{$0.2}
     }
 }
+
+/// Recognize local repository access failures without treating remote SSH/HTTP
+/// authentication errors or normal Git failures as macOS file permissions.
+enum RepositoryAccessIssue: Equatable, Sendable {
+    case denied
+    static func classify(_ diagnostic:String)->Self? {
+        let d=diagnostic.lowercased()
+        let denied=d.contains("operation not permitted") || d.contains("permission denied") || d.contains("not have permission") || d.contains("permission to access")
+        guard denied else{return nil}
+        let local=d.contains("current working directory") || d.contains("cannot change to") || d.contains("could not open directory") || d.contains("unable to access '.git/") || d.contains("unable to read") || d.contains("cannot open .git/") || d.contains("cannot open '.git/")
+        return local ? .denied : nil
+    }
+}
+/// A denied repository is paused until an explicit, read-only retry. This is
+/// intentionally session-local: it never changes or claims an OS permission.
+struct RepositoryAccessRecovery: Equatable, Sendable {
+    private(set) var blocked:[String:String]=[:]
+    func mayRead(_ path:String,explicitRetry:Bool=false)->Bool{explicitRetry || blocked[path]==nil}
+    mutating func record(_ diagnostic:String,for path:String){
+        if RepositoryAccessIssue.classify(diagnostic) != nil {blocked[path]=diagnostic}
+    }
+    mutating func recovered(_ path:String){blocked.removeValue(forKey:path)}
+}

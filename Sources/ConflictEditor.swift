@@ -89,7 +89,7 @@ struct ConflictEditorView:View {
             Spacer(minLength:6)
             if let snapshot{Label(snapshot.operation.isEmpty ? "CONFLIT":snapshot.operation.uppercased(),systemImage:"arrow.triangle.merge").font(.caption.weight(.semibold)).foregroundStyle(.orange).padding(.horizontal,10).padding(.vertical,6).background(.orange.opacity(0.10),in:Capsule())}
             if !blocks.isEmpty{progressBadge}
-            Button{showOutline.toggle()}label:{Image(systemName:"sidebar.left")}.buttonStyle(.borderless).help(L10n.text("Afficher ou masquer la navigation des conflits", "Show or hide conflict navigation"))
+            Button{showOutline.toggle()}label:{Image(systemName:"sidebar.left")}.buttonStyle(.borderless).iconHelp(showOutline ? L10n.text("Masquer la navigation des conflits", "Hide conflict navigation"):L10n.text("Afficher la navigation des conflits", "Show conflict navigation"))
         }.padding(.horizontal,15).padding(.vertical,11).background(.bar)
     }
     private var progressBadge:some View{
@@ -145,7 +145,7 @@ struct ConflictEditorView:View {
             Picker("Mode",selection:$mode){ForEach(ConflictReviewMode.allCases){m in Text(L10n.label(m.rawValue)).tag(m)}}.labelsHidden().pickerStyle(.segmented).frame(width:230)
             Spacer(minLength:4)
             Button{wrap.toggle()}label:{Label(L10n.text("Retour ligne", "Wrap lines"),systemImage:"text.word.spacing")}.buttonStyle(.borderless).foregroundStyle(wrap ? Color.accentColor:.secondary).help(L10n.text("Activer/désactiver le retour à la ligne", "Toggle line wrapping"))
-            Button{resultBelow.toggle()}label:{Image(systemName:resultBelow ? "rectangle.split.2x1":"rectangle.split.1x2")}.buttonStyle(.borderless).help(resultBelow ? L10n.text("Résultat à droite", "Result on right"):L10n.text("Résultat en dessous", "Result below"))
+            Button{resultBelow.toggle()}label:{Image(systemName:resultBelow ? "rectangle.split.2x1":"rectangle.split.1x2")}.buttonStyle(.borderless).iconHelp(resultBelow ? L10n.text("Placer le résultat à droite", "Place result on right"):L10n.text("Placer le résultat en dessous", "Place result below"))
             Menu{Button(L10n.text("Tout le fichier actuel", "Entire current file")){chooseWhole(.current)};Button(L10n.text("Tout le fichier entrant", "Entire incoming file")){chooseWhole(.incoming)};if value.base != nil{Button(L10n.text("Tout le fichier de base", "Entire base file")){chooseWhole(.base)}}}label:{Label(L10n.text("Fichier entier", "Entire file"),systemImage:"doc.on.doc")}.fixedSize()
         }.padding(9).background(Color(nsColor:.controlBackgroundColor))
     }
@@ -166,13 +166,13 @@ struct ConflictEditorView:View {
     }
     private func blockToolbar(_ block:ConflictBlock)->some View{
         HStack(spacing:8){
-            Button{navigate(blockIndex-1)}label:{Image(systemName:"chevron.left")}.disabled(blockIndex==0)
+            Button{navigate(blockIndex-1)}label:{Image(systemName:"chevron.left")}.disabled(blockIndex==0).iconHelp(L10n.text("Bloc de conflit précédent", "Previous conflict block"))
             Text(L10n.text("Bloc \(block.id+1)/\(blocks.count)", "Block \(block.id+1)/\(blocks.count)")).font(.caption.weight(.semibold)).monospacedDigit()
-            Button{navigate(blockIndex+1)}label:{Image(systemName:"chevron.right")}.disabled(blockIndex+1>=blocks.count)
+            Button{navigate(blockIndex+1)}label:{Image(systemName:"chevron.right")}.disabled(blockIndex+1>=blocks.count).iconHelp(L10n.text("Bloc de conflit suivant", "Next conflict block"))
             Divider().frame(height:18)
             Button(L10n.text("Les deux", "Both")){chooseBlock(block,.both)}
-            if block.base != nil{Button(L10n.text("Garder la base", "Keep base")){chooseBlock(block,.base)};Button{showBase.toggle()}label:{Image(systemName:"eye")}.help(L10n.text("Afficher la base commune", "Show common base"))}
-            Menu{Button(L10n.text("Supprimer le bloc", "Remove block")){custom[block.id]=ConflictLineSelection();confirmed.insert(block.id);applyBlockEdits()};Button(L10n.text("Réinitialiser le bloc", "Reset block")){chooseBlock(block,.unresolved)}}label:{Image(systemName:"ellipsis.circle")}.fixedSize()
+            if block.base != nil{Button(L10n.text("Garder la base", "Keep base")){chooseBlock(block,.base)};Button{showBase.toggle()}label:{Image(systemName:"eye")}.iconHelp(showBase ? L10n.text("Masquer la base commune", "Hide common base"):L10n.text("Afficher la base commune", "Show common base"))}
+            Menu{Button(L10n.text("Supprimer le bloc", "Remove block")){custom[block.id]=ConflictLineSelection();confirmed.insert(block.id);applyBlockEdits()};Button(L10n.text("Réinitialiser le bloc", "Reset block")){chooseBlock(block,.unresolved)}}label:{Image(systemName:"ellipsis.circle")}.fixedSize().iconHelp(L10n.text("Autres actions sur ce bloc", "More actions for this block"))
             Spacer(minLength:4)
             if confirmed.contains(block.id){Label(L10n.text("Validé", "Confirmed"),systemImage:"checkmark.circle.fill").font(.caption).foregroundStyle(.green)}
             else if custom[block.id] != nil{Button(L10n.text("Valider ce bloc", "Confirm block")){confirmed.insert(block.id)}.buttonStyle(.borderedProminent).controlSize(.small)}
