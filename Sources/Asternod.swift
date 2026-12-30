@@ -462,7 +462,7 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
 @MainActor final class Workspace: ObservableObject {
     @Published var repos:[RepoEntry]=[]
     @Published private(set) var repositoryOrder=RepositoryOrder()
-    @Published var selected:String? { didSet { if selected != oldValue { if let selected{repositoryOrder.visit(selected);saveRepositoryOrder()};UserDefaults.standard.set(selected,forKey:"selectedRepo"); snapshot=nil;message="";result="";failed=false;refresh() } } }
+    @Published var selected:String? { didSet { if selected != oldValue { if let selected{repositoryOrder.visit(selected);saveRepositoryOrder()};UserDefaults.standard.set(selected,forKey:"selectedRepo"); revision+=1;loading=false;snapshot=nil;message="";result="";failed=false;if let selected,let detail=accessRecovery.blocked[selected]{showAccessFailure(detail,repo:selected)}else{refresh()} } } }
     @Published var snapshot:GitSnapshot?
     @Published var busy=false
     @Published var resolutionOpen=false
@@ -475,6 +475,9 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
     @Published var pending:Pending?
     @Published var refreshed:Date?
     @Published var scanning=false
+    @Published private(set) var accessRecovery=RepositoryAccessRecovery()
+    @Published private(set) var authorizingRepository=false
+    var accessDiagnostic:String?{selected.flatMap{accessRecovery.blocked[$0]}}
     @Published var showClone=false
     @Published var showOnboarding=false
     @Published var navigationRequest:WorkspaceNavigationRequest?
@@ -500,7 +503,7 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
     func toggleFavorite(_ path:String){repositoryOrder.toggleFavorite(path);saveRepositoryOrder()}
     func save(){UserDefaults.standard.set(repos.map(\.path),forKey:"repos");refreshSummaries()}
     func select(_ path:String){guard !resolutionOpen,!busy,pending==nil else{return};if !repos.contains(where:{$0.path==path}){repos.append(RepoEntry(path:path));save()};selected=path}
-    func remove(_ path:String){guard !busy else{return}; repos.removeAll{$0.path==path};repositoryOrder.remove(path);saveRepositoryOrder();save();if selected==path{selected=repos.first?.path}}
+    func remove(_ path:String){guard !busy else{return}; repos.removeAll{$0.path==path};accessRecovery.recovered(path);repositoryOrder.remove(path);saveRepositoryOrder();save();if selected==path{selected=repos.first?.path}}
     func chooseFolder(scan:Bool){
         guard !resolutionOpen else{return}
         let panel=NSOpenPanel();panel.canChooseFiles=false;panel.canChooseDirectories=true;panel.allowsMultipleSelection = !scan;panel.prompt=scan ? "Rechercher" : L10n.text("Ajouter", "Add");panel.message=scan ? L10n.text("Sélectionnez un dossier contenant vos dépôts Git.", "Select a folder containing your Git repositories.") : L10n.text("Sélectionnez un dépôt local ou un worktree.", "Select a local repository or worktree.")
@@ -535,26 +538,74 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
             }
         }
     }
-    func refreshSummaries(){
-        guard !summaryLoading else{return};summaryLoading=true;let paths=repos.map(\.path)
-        Task {let values=await Task.detached(priority:.background){() -> [String:RepoSummary] in
-            var out:[String:RepoSummary]=[:]
-            for path in paths {let r=Git.read(path,["status","--porcelain=v2","--branch","-z","--untracked-files=normal"]);guard r.ok else{continue};var b="",n=0,a=0,d=0
-                let parsed=GitSnapshot.parseSummary(r.text);b=parsed.branch;n=parsed.changes;a=parsed.ahead;d=parsed.behind
-                out[path]=RepoSummary(branch:b,changes:n,ahead:a,behind:d)
-            };return out}.value
-            if self.summaries != values{self.summaries=values};self.summaryLoading=false
+    private func showAccessFailure(_ detail:String,repo:String){
+        accessRecovery.record(detail,for:repo)
+        summaries.removeValue(forKey:repo)
+        guard selected==repo else{return}
+        snapshot=nil;failed=true;result=detail
+        message=L10n.text("Accès au dépôt refusé par le système.", "The system denied access to the repository.")
+    }
+    func retryRepositoryAccess(){
+        guard !busy,!loading,!authorizingRepository,!resolutionOpen,pending==nil else{return}
+        refresh(explicitRetry:true)
+    }
+    func authorizeRepositoryAgain(){
+        guard let repo=selected,accessDiagnostic != nil,!busy,!loading,!authorizingRepository,!resolutionOpen,pending==nil else{return}
+        authorizingRepository=true
+        let panel=NSOpenPanel();panel.canChooseDirectories=true;panel.canChooseFiles=false;panel.allowsMultipleSelection=false;panel.canCreateDirectories=false
+        panel.directoryURL=URL(fileURLWithPath:repo,isDirectory:true)
+        panel.prompt=L10n.text("Autoriser ce dépôt", "Allow this repository")
+        panel.message=L10n.text("Sélectionnez le dossier du dépôt déjà enregistré. Aucun autre dossier ne sera ajouté.", "Select the folder of the existing repository. No other folder will be added.")
+        NSApp.activate(ignoringOtherApps:true)
+        panel.begin { response in
+            Task { @MainActor in
+                self.authorizingRepository=false
+                guard self.selected==repo,response == .OK,let url=panel.url else{return}
+                let expected=URL(fileURLWithPath:repo).standardizedFileURL.resolvingSymlinksInPath()
+                guard url.standardizedFileURL.resolvingSymlinksInPath()==expected else{
+                    self.message=L10n.text("Ce dossier est différent du dépôt enregistré. Réessayez en sélectionnant le même dépôt.", "This is a different folder. Select the existing repository and try again.");return
+                }
+                // NSOpenPanel records the user's explicit intent. The actual read
+                // below determines whether macOS granted access to the Git process.
+                self.retryRepositoryAccess()
+            }
         }
     }
-    func refresh(){
-        guard initialized, !busy, let repo=selected else{return}
+    func openFolderPrivacySettings(){
+        if let url=URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"){NSWorkspace.shared.open(url)}
+    }
+    func refreshSummaries(){
+        guard !summaryLoading else{return};summaryLoading=true
+        let paths=repos.map(\.path).filter{$0 != selected && accessRecovery.mayRead($0)}
+        Task {let values=await Task.detached(priority:.background){() -> ([String:RepoSummary],[String:String]) in
+            var out:[String:RepoSummary]=[:],denied:[String:String]=[:]
+            for path in paths {let r=Git.read(path,["status","--porcelain=v2","--branch","-z","--untracked-files=normal"]);guard r.ok else{if RepositoryAccessIssue.classify(r.text) != nil{denied[path]=r.trimmed};continue};let parsed=GitSnapshot.parseSummary(r.text);out[path]=RepoSummary(branch:parsed.branch,changes:parsed.changes,ahead:parsed.ahead,behind:parsed.behind)}
+            return (out,denied)}.value
+            for (path,detail) in values.1 where path != self.selected && self.repos.contains(where:{$0.path==path}){self.showAccessFailure(detail,repo:path)}
+            // Do not overwrite the selected repository's more precise snapshot or
+            // restore a stale badge for a repository blocked by another read.
+            for (path,summary) in values.0 where path != self.selected && self.accessRecovery.mayRead(path) && self.repos.contains(where:{$0.path==path}){self.summaries[path]=summary}
+            self.summaries=self.summaries.filter{key,_ in self.repos.contains(where:{$0.path==key}) && self.accessRecovery.mayRead(key)}
+            self.summaryLoading=false
+        }
+    }
+    func refresh(explicitRetry:Bool=false){
+        guard initialized, !busy, !authorizingRepository, let repo=selected,accessRecovery.mayRead(repo,explicitRetry:explicitRetry) else{return}
         revision += 1; let token=revision; loading=true
         Task {
             let value=await Task.detached(priority:.utility){ Result{try GitSnapshot.load(repo)} }.value
             guard self.revision==token,self.selected==repo,!self.busy else{return}
             self.loading=false
-            switch value {case .success(let s):if self.snapshot != s{self.snapshot=s};self.refreshed=Date();let summary=RepoSummary(branch:s.branch,changes:s.files.count,ahead:s.ahead,behind:s.behind);if self.summaries[repo] != summary{self.summaries[repo]=summary}
-            case .failure(let e): self.snapshot=nil; self.message=e.localizedDescription;self.failed=true}
+            switch value {case .success(let s):
+                let recovered=self.accessRecovery.blocked[repo] != nil
+                self.accessRecovery.recovered(repo)
+                if recovered{self.message=L10n.text("Accès rétabli. État Git actualisé ; aucune opération précédente n'a été relancée.", "Access restored. Git state refreshed; no previous operation was replayed.");self.result="";self.failed=false}
+                if self.snapshot != s{self.snapshot=s};self.refreshed=Date();let summary=RepoSummary(branch:s.branch,changes:s.files.count,ahead:s.ahead,behind:s.behind);if self.summaries[repo] != summary{self.summaries[repo]=summary}
+            case .failure(let e):
+                let detail=e.localizedDescription
+                if RepositoryAccessIssue.classify(detail) != nil{self.showAccessFailure(detail,repo:repo)}
+                else{self.accessRecovery.recovered(repo);self.snapshot=nil;self.message=detail;self.failed=true}
+            }
         }
     }
     func proposal(title:String,detail:String,args:[String],clean:Bool=false,noOperation:Bool=true,dangerous:Bool=false){
@@ -590,7 +641,7 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
         Task {
             let response = await Task.detached(priority:.userInitiated){ () -> GitOutput in
                 do {
-                    guard Git.topLevel(p.repo)==p.repo else {throw GitFailure(message:L10n.text("Le chemin du dépôt a changé. Réajoutez-le.", "The repository path has changed. Add it again."))}
+                    guard try Git.checked(p.repo,["rev-parse","--show-toplevel"],read:true).trimmingCharacters(in:.whitespacesAndNewlines)==p.repo else {throw GitFailure(message:L10n.text("Le chemin du dépôt a changé. Réajoutez-le.", "The repository path has changed. Add it again."))}
                     let now=try GitSnapshot.load(p.repo)
                     guard now.branch==p.branch,now.head==p.head else {throw GitFailure(message:L10n.text("La branche ou HEAD a changé depuis votre sélection (autre outil Git). Actualisez avant de recommencer.", "The branch or HEAD changed since selection (another Git tool). Refresh before retrying."))}
                     if let expected=p.expectedIndex, now.indexSummary != expected {throw GitFailure(message:L10n.text("L’index a changé depuis la préparation du commit. Vérifiez à nouveau les fichiers indexés.", "The index changed since commit preparation. Review the staged files again."))}
@@ -611,7 +662,7 @@ struct WorkspaceNavigationRequest:Identifiable,Equatable {
             self.result=response.trimmed
             if WorkspaceActions.didFinishCommit(args:p.args,status:response.status){self.completedCommitID=UUID()}
             self.message=response.ok ? L10n.text("\(p.title) : terminé.", "\(p.title): complete.") : L10n.text("\(p.title) : à vérifier.", "\(p.title): review required.")
-            self.refresh()
+            if !response.ok,RepositoryAccessIssue.classify(response.text) != nil{self.showAccessFailure(response.trimmed,repo:p.repo)}else{self.refresh()}
             if p.conflictAction != nil{let completion=self.resolutionCompletion;self.resolutionCompletion=nil;completion?(response.ok,response.trimmed)}
         }
     }
@@ -832,7 +883,8 @@ struct WorkspaceView:View {
                     if !s.operation.isEmpty || s.conflicts>0 { HStack(spacing:12){Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange);VStack(alignment:.leading,spacing:3){Text(s.operation.isEmpty ? L10n.text("Conflits à résoudre", "Conflicts to resolve") : L10n.text("\(s.operation.capitalized) en cours", "\(s.operation.capitalized) in progress")).font(.subheadline.weight(.semibold));Text(s.conflicts>0 ? L10n.text("\(s.conflicts) fichier(s) en conflit · résoudre puis indexer", "\(s.conflicts) conflicting file(s) · resolve then stage") : L10n.text("Les conflits sont résolus. Vous pouvez continuer.", "Conflicts are resolved. You can continue.")).font(.caption).foregroundStyle(.secondary)};Spacer();Button(L10n.text("Voir les fichiers", "Show files")){selectWorking()};if !s.operation.isEmpty{Button(L10n.text("Annuler", "Cancel")){store.resume(abort:true)}.disabled(store.busy);Button(L10n.text("Continuer", "Continue")){store.resume(abort:false)}.buttonStyle(.borderedProminent).disabled(s.conflicts>0 || store.busy)}}.padding(12).background(Color.orange.opacity(0.09),in:RoundedRectangle(cornerRadius:10)).padding(.horizontal,18).padding(.top,10) }
                     Divider()
                     unifiedWorkspace(s)
-                }else{ContentUnavailableView(store.loading ? L10n.text("Chargement…", "Loading…") : L10n.text("Choisissez un dépôt", "Choose a repository"),systemImage:"arrow.triangle.branch",description:Text(store.loading ? L10n.text("Lecture de l'état Git local.", "Reading local Git state.") : L10n.text("Ajoutez un dossier Git ou sélectionnez un dépôt à gauche.", "Add a Git folder or choose a repository on the left."))).frame(maxWidth:.infinity,maxHeight:.infinity)}
+                }else if store.accessDiagnostic != nil{repositoryAccessPanel}
+                else{ContentUnavailableView(store.loading ? L10n.text("Chargement…", "Loading…") : L10n.text("Choisissez un dépôt", "Choose a repository"),systemImage:"arrow.triangle.branch",description:Text(store.loading ? L10n.text("Lecture de l'état Git local.", "Reading local Git state.") : L10n.text("Ajoutez un dossier Git ou sélectionnez un dépôt à gauche.", "Add a Git folder or choose a repository on the left."))).frame(maxWidth:.infinity,maxHeight:.infinity)}
                 Divider();footer
             }.frame(minWidth:840,minHeight:590)
             }
@@ -1304,7 +1356,7 @@ struct WorkspaceView:View {
             }.frame(minWidth:140,alignment:.leading)
             Spacer(minLength:4)
             Button{quickOpen=true}label:{HStack(spacing:5){Image(systemName:"magnifyingglass");Text(shortcuts.binding(.palette).enabled ? shortcuts.binding(.palette).label:"Actions").font(.caption.monospaced())}}.buttonStyle(.bordered).help(L10n.text("Actions rapides, dépôts et branches · ", "Quick actions, repositories and branches · ")+shortcuts.binding(.palette).label).disabled(store.busy || store.resolutionOpen)
-            Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.help(L10n.text("Actualiser l’état local ", "Refresh local state ")+shortcuts.binding(.refresh).label+L10n.text(" (sans contacter le distant)", " (without contacting remote)")).disabled(store.busy || store.loading)
+            Button{store.retryRepositoryAccess()}label:{Image(systemName:"arrow.clockwise")}.help(L10n.text("Actualiser l’état local ", "Refresh local state ")+shortcuts.binding(.refresh).label+L10n.text(" (sans contacter le distant)", " (without contacting remote)")).disabled(store.busy || store.loading)
             Divider().frame(height:25)
             Button{store.fetch()}label:{Label("Fetch",systemImage:"arrow.down.circle")}.disabled(gitActionsDisabled || store.snapshot?.remotes.isEmpty != false).help(L10n.text("Actualiser les références distantes, sans changer tes fichiers.", "Refresh remote references without changing your files."))
             Menu{
@@ -1617,6 +1669,20 @@ struct WorkspaceView:View {
     }
     func stashes(_ s:GitSnapshot)->some View{VStack(alignment:.leading,spacing:12){HStack{TextField(L10n.text("Nom du stash (facultatif)", "Stash name (optional)"),text:$stashName).textFieldStyle(.roundedBorder);Button{store.stash(stashName)}label:{Label(L10n.text("Stash des modifications", "Stashed changes"),systemImage:"tray.and.arrow.down")}.buttonStyle(.borderedProminent).disabled(!s.dirty || store.busy)}.padding(16);if s.stashes.isEmpty {ContentUnavailableView(L10n.text("Aucun stash", "No stashes"),systemImage:"tray",description:Text(L10n.text("Les modifications mises de côté apparaîtront ici.", "Stashed changes will appear here."))).frame(maxHeight:.infinity)}else{List(s.stashes){st in HStack{VStack(alignment:.leading){Text(st.ref).font(.system(.subheadline,design:.monospaced));Text(st.message).font(.caption).foregroundStyle(.secondary)};Spacer();Button(L10n.text("Appliquer", "Apply")){store.apply(st,pop:false)};Button(L10n.text("Appliquer et retirer", "Apply and drop")){store.apply(st,pop:true)}}.padding(.vertical,6).disabled(store.busy)}}}}
     func worktrees(_ s:GitSnapshot)->some View{List(s.worktrees){w in HStack{Image(systemName:"folder.badge.gearshape").foregroundStyle(accent);VStack(alignment:.leading,spacing:4){Text(URL(fileURLWithPath:w.path).lastPathComponent).font(.headline);Text(w.path).lineLimit(1).truncationMode(.middle).font(.caption).foregroundStyle(.secondary);Text(w.branch).font(.caption.monospaced())};Spacer();if w.path==store.selected{Badge(title:L10n.text("ACTIF", "ACTIVE"),color:accent)}else{Button(L10n.text("Ouvrir", "Open")){store.select(w.path)}.disabled(store.busy)}}.padding(.vertical,6)}}
+    var repositoryAccessPanel:some View{
+        VStack(spacing:16){
+            Image(systemName:"folder.badge.questionmark").font(.system(size:44)).foregroundStyle(.orange)
+            Text(L10n.text("Accès au dépôt refusé", "Repository access denied")).font(.title2.weight(.semibold))
+            if let repo=store.selected{Text(repo).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(2)}
+            Text(L10n.text("macOS peut demander une autorisation après une mise à jour. Sélectionnez à nouveau ce dossier. Si l'accès est toujours refusé, autorisez Asternod dans Confidentialité et sécurité → Fichiers et dossiers, puis réessayez.", "macOS may request permission after an update. Select this folder again. If access is still denied, allow Asternod in Privacy & Security → Files and Folders, then retry.")).multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth:510)
+            HStack(spacing:10){
+                Button{store.authorizeRepositoryAgain()}label:{Label(L10n.text("Réautoriser le dossier", "Allow folder again"),systemImage:"folder.badge.plus")}.buttonStyle(.borderedProminent)
+                Button{store.openFolderPrivacySettings()}label:{Label(L10n.text("Réglages macOS", "macOS Settings"),systemImage:"gearshape")}.buttonStyle(.bordered)
+                Button{store.retryRepositoryAccess()}label:{Label(L10n.text("Réessayer", "Retry"),systemImage:"arrow.clockwise")}.buttonStyle(.bordered)
+            }.disabled(store.loading || store.authorizingRepository || store.busy)
+            Text(L10n.text("Les actualisations automatiques sont suspendues pour ce dépôt. Aucun commit, pull ou push n'est relancé automatiquement.", "Automatic refresh is paused for this repository. No commit, pull or push is automatically replayed.")).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }.padding(32).frame(maxWidth:.infinity,maxHeight:.infinity)
+    }
     var footer:some View{VStack(alignment:.leading,spacing:0){HStack{if store.busy{ProgressView().controlSize(.small)}else{Circle().fill(store.failed ? Color.red:accent).frame(width:7,height:7)};Text(store.message.isEmpty ? L10n.text("État local · aucune opération automatique", "Local state · no automatic operation"):store.message).font(.caption).lineLimit(1).foregroundStyle(store.failed ? Color.red:.secondary);Spacer();Button{settingsTab="shortcuts";openSettings()}label:{Label(L10n.text("Raccourcis", "Shortcuts"),systemImage:"keyboard").font(.caption)}.buttonStyle(.borderless).foregroundStyle(.secondary).help(L10n.text("Consulter et personnaliser les raccourcis", "View and customize shortcuts"));if let date=store.refreshed{Text(date,style:.time).font(.caption).foregroundStyle(.secondary)};if !store.result.isEmpty{Button(logVisible ? L10n.text("Masquer", "Hide"):L10n.text("Détails", "Details")){logVisible.toggle()}.buttonStyle(.borderless)}}.padding(.horizontal,16).padding(.vertical,9);if (logVisible || store.failed) && !store.result.isEmpty{ScrollView{Text(store.result).font(.system(size:11,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(10)}.frame(maxHeight:120).background(Color.primary.opacity(0.04))}}}
 }
 
@@ -1628,13 +1694,13 @@ struct MenuPanel:View{
     var body:some View{
         let _ = interfaceLanguage
         VStack(alignment:.leading,spacing:13){
-        HStack(spacing:9){LaneMark(size:32);VStack(alignment:.leading,spacing:1){Text("Asternod").font(.system(size:17,weight:.semibold,design:.rounded));Text(L10n.text("Dépôts locaux", "Local repositories")).font(.caption2).foregroundStyle(.secondary)};Spacer();Button{store.refresh()}label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.borderless)}
+        HStack(spacing:9){LaneMark(size:32);VStack(alignment:.leading,spacing:1){Text("Asternod").font(.system(size:17,weight:.semibold,design:.rounded));Text(L10n.text("Dépôts locaux", "Local repositories")).font(.caption2).foregroundStyle(.secondary)};Spacer();Button{store.retryRepositoryAccess()}label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.borderless)}
         Divider()
         Picker(L10n.text("Dépôt", "Repository"),selection:$store.selected){Text(L10n.text("Sélectionner…", "Select…")).tag(String?.none);ForEach(store.repos){r in Text(r.name).tag(Optional(r.path))}}.disabled(store.busy || store.resolutionOpen)
         if let s=store.snapshot{HStack{Label(s.branch,systemImage:"arrow.triangle.branch").font(.system(.subheadline,design:.monospaced)).lineLimit(1);Spacer();Badge(title:"↑\(s.ahead) ↓\(s.behind)",color:accent)};HStack{Badge(title:L10n.text("\(s.files.count) modifié(s)", "\(s.files.count) modified"),color:s.dirty ? .orange:successColor);Badge(title:L10n.text("\(s.files.filter(\.staged).count) indexé(s)", "\(s.files.filter(\.staged).count) staged"),color:.secondary);Spacer()};if !s.operation.isEmpty || s.conflicts>0{Label(s.operation.isEmpty ? L10n.text("Conflits à résoudre", "Conflicts to resolve"):"\(s.operation) en cours",systemImage:"exclamationmark.triangle").foregroundStyle(.orange).font(.caption)}
             HStack(spacing:8){Button{store.fetch()}label:{Label("Fetch",systemImage:"arrow.clockwise").frame(maxWidth:.infinity)};Button{store.pull()}label:{Label("Pull",systemImage:"arrow.down").frame(maxWidth:.infinity)};Button{store.push()}label:{Label("Push",systemImage:"arrow.up").frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent)}.controlSize(.large).disabled(store.busy)
             HStack{Menu("Branches"){ForEach(s.branches.filter{!$0.remote && $0.name != s.branch}){b in Button(b.name){store.switchBranch(b)}}}.disabled(store.busy);Button("Stash"){store.stash("")}.disabled(store.busy || !s.dirty);Button("Commit…"){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true)}}
-        }else{Text(L10n.text("Sélectionnez un dépôt local.", "Select a local repository.")).foregroundStyle(.secondary).font(.caption)}
+        }else if store.accessDiagnostic != nil{Text(L10n.text("Accès au dépôt refusé", "Repository access denied")).foregroundStyle(.orange).font(.caption);Button(L10n.text("Réautoriser le dossier", "Allow folder again")){store.authorizeRepositoryAgain()}.disabled(store.loading || store.authorizingRepository);Button(L10n.text("Réglages macOS", "macOS Settings")){store.openFolderPrivacySettings()}.buttonStyle(.borderless)}else{Text(L10n.text("Sélectionnez un dépôt local.", "Select a local repository.")).foregroundStyle(.secondary).font(.caption)}
         Divider()
         Button{openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true)}label:{Label(L10n.text("Ouvrir Asternod", "Open Asternod"),systemImage:"rectangle.on.rectangle").frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent).controlSize(.large)
         HStack{Button(L10n.text("Ajouter", "Add")){store.chooseFolder(scan:false)}.buttonStyle(.borderless);Button(L10n.text("Cloner", "Clone")){openWindow(id:"workspace");NSApp.activate(ignoringOtherApps:true);store.showClone=true}.buttonStyle(.borderless);Spacer();SettingsLink{Label(L10n.text("Réglages", "Settings"),systemImage:"gearshape")}.buttonStyle(.borderless);Button(L10n.text("Quitter", "Quit")){NSApp.terminate(nil)}.buttonStyle(.borderless).disabled(store.busy)}
@@ -1678,7 +1744,7 @@ struct AsternodCommands:Commands{
             navigationButton(.interactiveRebase,enabled:store.snapshot.map{!$0.dirty && $0.operation.isEmpty && $0.conflicts==0 && !$0.head.isEmpty && $0.branch != "HEAD détachée"} ?? false)
         }
         CommandMenu("Git"){
-            Button(L10n.text("Actualiser l’état local", "Refresh local state")){store.refresh()}.keyboardShortcut(shortcuts.binding(.refresh).keyboardShortcut).disabled(store.loading || store.busy)
+            Button(L10n.text("Actualiser l’état local", "Refresh local state")){store.retryRepositoryAccess()}.keyboardShortcut(shortcuts.binding(.refresh).keyboardShortcut).disabled(store.loading || store.busy)
             Divider()
             Button("Fetch"){store.fetch()}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)
             Button("Pull (fast-forward)"){store.pull()}.disabled(store.busy || store.resolutionOpen || store.snapshot==nil)

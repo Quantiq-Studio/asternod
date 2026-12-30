@@ -195,6 +195,7 @@ enum GitInteractiveRebase {
                   "--onto",plan.baseOID,plan.baseOID]
         let process=Process()
         process.executableURL=URL(fileURLWithPath:binary)
+        process.currentDirectoryURL=URL(fileURLWithPath:"/",isDirectory:true)
         process.arguments=args
         var env=ProcessInfo.processInfo.environment
         env["PATH"]="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:"+(env["PATH"] ?? "")

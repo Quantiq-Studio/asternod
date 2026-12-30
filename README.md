@@ -19,6 +19,8 @@ asternod
 
 This builds locally using Xcode, verifies the source archive checksum and opens the installed native app. The first compilation takes a little time. Upgrade with `brew upgrade --formula quantiq-studio/asternod/asternod-source`. No Mac App Store account is needed. A precompiled, Developer ID-signed and notarized cask will follow after the company certificate is available. See the [official tap](https://github.com/Quantiq-Studio/homebrew-asternod).
 
+If access to a protected repository is denied, use **Allow folder again** (Réautoriser le dossier) in Asternod, or allow the relevant folder in macOS Privacy & Security → Files and Folders and choose Retry. Asternod pauses background refresh for that repository and never repeats a write operation automatically. Source builds are ad hoc signed: macOS may ask again after an upgrade until Developer ID-signed distribution is available. Full Disk Access is not required for this recovery flow.
+
 ## Build from source
 
 Install Xcode or its Command Line Tools, then:
